@@ -1,0 +1,22 @@
+{
+  "theme": "dark",
+  "media_type": "series",
+  "work_dir": "",
+  "screenshots_dir": "screenshots",
+  "naming_template": "{series}.S{season:02d}E{episode:02d}{tags}",
+  "folder_template": "{series}.S{season:02d}{tags}",
+  "release_tags": "",
+  "screenshot_count": 6,
+  "screenshot_range_start": 10,
+  "screenshot_range_end": 90,
+  "screenshot_quality": 85,
+  "screenshot_width": 1280,
+  "tracker_url": "",
+  "torrent_private": true,
+  "torrent_output_dir": "Torrents",
+  "piece_length": 4194304,
+  "ffmpeg_path": "ffmpeg",
+  "ffprobe_path": "ffprobe",
+  "min_episode_bytes": 10485760,
+  "dual_audio_tracks": 2
+}

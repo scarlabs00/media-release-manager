@@ -1,0 +1,36 @@
+# Ambientes virtuais e caches Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Build PyInstaller
+build/
+dist/
+
+# Artefatos gerados pelo app em execucao local
+Torrents/
+screenshots/
+*.torrent
+*.log
+*.db
+settings.json
+
+# Guia local (BBCode para postar em foruns; nao versionar)
+GUIA_BBCODE.txt
+
+# Segredos/ambiente
+.env
+.env.*
+
+# Sistema operacional e editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
