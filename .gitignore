@@ -14,7 +14,7 @@ dist/
 
 # Artefatos gerados pelo app em execucao local
 Torrents/
-screenshots/
+/screenshots/
 *.torrent
 *.log
 *.db
@@ -22,6 +22,9 @@ settings.json
 
 # Guia local (BBCode para postar em foruns; nao versionar)
 GUIA_BBCODE.txt
+
+# Capturas do guia (versionadas)
+!docs/screenshots/
 
 # Segredos/ambiente
 .env
