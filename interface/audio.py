@@ -84,9 +84,9 @@ class AudioPage(ctk.CTkFrame):
         table_frame.grid_columnconfigure(0, weight=1)
         self.table = DataTable(
             table_frame,
-            columns=("ep", "audio", "langs", "video"),
-            labels=("Episódio", "Faixas", "Idiomas declarados", "Vídeo"),
-            widths=(110, 80, 300, 300), height=12,
+            columns=("ep", "audio", "codecs", "langs", "video"),
+            labels=("Episódio", "Faixas", "Áudio", "Idiomas declarados", "Vídeo"),
+            widths=(95, 65, 150, 250, 250), height=12,
         )
         self.table.grid(row=0, column=0, sticky="nsew", padx=6, pady=6)
         self.table.tree.bind("<<TreeviewSelect>>", self._on_select)
@@ -266,9 +266,11 @@ class AudioPage(ctk.CTkFrame):
             dual_results.append(dual)
             ep_label = self._episode_label(name)
             video = info.video_summary if info.ok else "erro"
+            codecs = info.audio_codecs_summary if info.ok else "—"
             rows.append((
                 ep_label,
                 info.audio_count,
+                codecs,
                 ", ".join(info.declared_languages) or "—",
                 video,
             ))

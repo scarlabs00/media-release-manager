@@ -102,6 +102,7 @@ class TestParseProbeJson(unittest.TestCase):
         self.assertEqual(info.audio[0].title, "Dublado")
         self.assertTrue(info.has_portuguese and info.has_english)
         self.assertEqual(info.declared_languages, ["pob", "eng"])
+        self.assertEqual(info.audio_codecs_summary, "eac3 6ch | aac 2ch")
         self.assertIn("1920x1080", info.video_summary)
         self.assertEqual(info.subtitle_codecs, ["subrip"])
 

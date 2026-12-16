@@ -118,6 +118,17 @@ class MediaInfo:
         return " ".join(parts)
 
     @property
+    def audio_codecs_summary(self) -> str:
+        """Codecs de áudio por faixa (com canais), ex.: 'eac3 6ch | aac 2ch'."""
+        if not self.audio:
+            return "—"
+        parts = []
+        for t in self.audio:
+            ch = f"{t.channels}ch" if t.channels else ""
+            parts.append(" ".join(x for x in (t.codec, ch) if x))
+        return " | ".join(parts)
+
+    @property
     def audio_summary(self) -> str:
         if not self.audio:
             return "sem áudio"

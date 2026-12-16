@@ -152,7 +152,8 @@ Destino: mesma pasta (padrão) ou subpasta `MKV`.
 
 Página **Áudio e Vídeo** (FFprobe por episódio ou filme):
 
-- Tabela: `Episódio | Faixas | Idiomas declarados | Vídeo`.
+- Tabela: `Episódio | Faixas | Áudio | Idiomas declarados | Vídeo` (a coluna
+  Áudio mostra os codecs/canais de cada faixa, ex.: `eac3 6ch | aac 2ch`).
 - Ao selecionar uma linha, mostra os detalhes completos das faixas:
   idioma declarado (`por/pob/pt`, `eng`…), título, codec, canais, sample rate,
   bitrate, default (áudio); codec, resolução, FPS, perfil, bitrate, `pix_fmt`
