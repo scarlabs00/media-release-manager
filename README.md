@@ -57,6 +57,21 @@ No GitHub Actions, o workflow **Build Installer**
 (`.github/workflows/build-installer.yml`) roda em `workflow_dispatch` e em tags
 `v*` (publicando o `.exe` em Releases).
 
+### Release automática (um comando)
+
+`tools/release.py` faz bump de versão em `utils/helpers.py`, roda os testes,
+cria o commit, cria a tag anotada e faz push — a tag dispara o workflow que
+compila e publica o Release no GitHub:
+
+```bash
+python tools/release.py patch      # 1.0.0 -> 1.0.1
+python tools/release.py minor      # 1.0.0 -> 1.1.0
+python tools/release.py major      # 1.0.0 -> 2.0.0
+python tools/release.py --set 1.2.3
+python tools/release.py --keep     # só tag da versão atual
+python tools/release.py patch --dry-run
+```
+
 ## Instalação via código-fonte (desenvolvimento)
 
 Baixe/copie a pasta do projeto e execute **`instalar.bat`** (duplo clique). Ele verifica
@@ -108,7 +123,7 @@ python main.py
 python3 -m unittest discover -s tests -t . -v
 ```
 
-São 154 testes cobrindo scanner, nomenclatura (presets, inferência e prévia),
+São 161 testes cobrindo scanner, nomenclatura (presets, inferência e prévia),
 renomeação de episódios e da pasta da temporada, remux, FFprobe/DUAL,
 screenshots, torrent (bencode, info_hash, mktorrent, redação de passkey em
 URL de tracker), histórico/configurações, MediaInfo, empacotamento (spec, ícone,
@@ -129,6 +144,7 @@ Media-Release-Manager/
   diagnostico.py             checagem de ambiente (Python, deps, FFmpeg, pastas)
   installer/                 MediaReleaseManager.iss (Inno Setup) + aviso do instalador
   tools/build_installer.py   build profissional: PyInstaller + FFmpeg + Setup .exe
+  tools/release.py           release automática: bump, testes, commit, tag e push
   tools/instalar.py          lógica do instalador/verificador (também roda no Linux)
   tools/gerar_icone.py       gera resources/icons/app.ico (stdlib apenas)
   interface/  app.py, dashboard.py, episodes.py, remux.py, audio.py, mediainfo.py,
@@ -143,7 +159,7 @@ Media-Release-Manager/
   tests/      test_core, test_naming, test_mediainfo, test_remux,
               test_media_probe, test_screenshots, test_torrent,
               test_report_settings, test_packaging, test_instalador,
-              test_build_installer
+              test_build_installer, test_release
 ```
 
 ## Onde ficam os dados
