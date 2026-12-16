@@ -226,7 +226,8 @@ class TestBootstrapBatch(unittest.TestCase):
                  mock.patch.object(media_probe.shutil, "which", return_value=None), \
                  mock.patch.object(media_probe.sys, "frozen", True, create=True), \
                  mock.patch.object(media_probe.sys, "executable", str(fake_exe)):
-                self.assertEqual(media_probe.tool_path("ffmpeg"), str(local))
+                found = media_probe.tool_path("ffmpeg") or ""
+                self.assertEqual(Path(found).resolve(), local.resolve())
 
     def test_media_probe_encontra_ffmpeg_local_do_instalador(self):
         from core import media_probe
