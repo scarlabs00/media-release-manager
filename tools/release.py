@@ -143,9 +143,6 @@ def release(*, kind: str = "patch", version: str | None = None,
     if tag_exists(tag):
         raise ReleaseError(f"A tag {tag} já existe. Bump a versão antes de liberar.")
 
-    if run_test:
-        run_tests(python_exe or sys.executable)
-
     if dry_run:
         print(f"  [dry-run] APP_VERSION: {current} -> {target}")
         print(f"  [dry-run] commit: Release {tag}")
@@ -153,9 +150,21 @@ def release(*, kind: str = "patch", version: str | None = None,
         print(f"  [dry-run] push: {'origin HEAD + tag' if push else 'não (--no-push)'}")
         return tag
 
+    original_text: str | None = None
     if target != current:
-        helpers_text = HELPERS.read_text(encoding="utf-8")
-        HELPERS.write_text(set_version_in_text(helpers_text, target), encoding="utf-8")
+        original_text = HELPERS.read_text(encoding="utf-8")
+        HELPERS.write_text(set_version_in_text(original_text, target), encoding="utf-8")
+
+    # Roda os testes já com a versão nova; se falhar, restaura o arquivo.
+    try:
+        if run_test:
+            run_tests(python_exe or sys.executable)
+    except Exception:
+        if original_text is not None:
+            HELPERS.write_text(original_text, encoding="utf-8")
+        raise
+
+    if target != current:
         if not no_commit:
             _run(["git", "add", str(HELPERS)])
             _run(["git", "commit", "-m", f"Release {tag}"])

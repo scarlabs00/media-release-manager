@@ -42,11 +42,30 @@ class TestReleaseHelpers(unittest.TestCase):
 
     def test_dry_run_nao_altera_arquivos(self):
         with mock.patch("builtins.print"), \
+             mock.patch.object(release, "read_version", return_value="1.0.0"), \
              mock.patch.object(release, "ensure_clean_worktree") as clean, \
              mock.patch.object(release, "tag_exists", return_value=False):
             tag = release.release(kind="patch", dry_run=True, run_test=False)
         self.assertEqual(tag, "v1.0.1")
         clean.assert_not_called()
+
+    def test_testes_rodam_depois_do_bump_e_falha_faz_rollback(self):
+        original = 'APP_VERSION = "1.0.0"\n'
+        with mock.patch("builtins.print"), \
+             mock.patch.object(release, "read_version", return_value="1.0.0"), \
+             mock.patch.object(release, "ensure_clean_worktree"), \
+             mock.patch.object(release, "tag_exists", return_value=False), \
+             mock.patch.object(release, "HELPERS", Path("/tmp/helpers.py")), \
+             mock.patch.object(release.Path, "read_text", return_value=original), \
+             mock.patch.object(release.Path, "write_text") as write_mock, \
+             mock.patch.object(release, "run_tests", side_effect=release.ReleaseError("falhou")), \
+             mock.patch.object(release, "_run") as run_mock:
+            with self.assertRaises(release.ReleaseError):
+                release.release(kind="patch")
+        # primeiro grava a versão nova e depois restaura o conteúdo original
+        self.assertEqual(write_mock.call_args_list[0][0][0], 'APP_VERSION = "1.0.1"\n')
+        self.assertEqual(write_mock.call_args_list[-1][0][0], original)
+        run_mock.assert_not_called()
 
     def test_tag_existente_falha(self):
         with mock.patch("builtins.print"), \
