@@ -144,9 +144,10 @@ def find_iscc(explicit: Path | str | None = None) -> Path | None:
     return None
 
 
-def _iss_relative(path: Path) -> str:
+def _iss_relative(path: Path, base: Path | None = None) -> str:
     """Caminho relativo à pasta do .iss (o Inno resolve Source relativo ao script)."""
-    rel = os.path.relpath(str(path), str(ISS_PATH.parent))
+    start = Path(base) if base is not None else ISS_PATH.parent
+    rel = os.path.relpath(str(path), str(start))
     return rel.replace("/", "\\")
 
 
@@ -156,12 +157,13 @@ def iscc_command(iscc: Path | str, *, version: str,
                  output_dir: Path = DIST_INSTALLER,
                  iss: Path = ISS_PATH) -> list[str]:
     """Monta a linha de comando do ISCC com as definições do build."""
+    base = Path(iss).parent
     return [
         str(iscc),
         f"/DMyAppVersion={version}",
-        f"/DSourceDir={_iss_relative(source_dir)}",
-        f"/DFfmpegDir={_iss_relative(ffmpeg_dir)}",
-        f"/DOutputDir={_iss_relative(output_dir)}",
+        f"/DSourceDir={_iss_relative(source_dir, base)}",
+        f"/DFfmpegDir={_iss_relative(ffmpeg_dir, base)}",
+        f"/DOutputDir={_iss_relative(output_dir, base)}",
         str(iss),
     ]
 
