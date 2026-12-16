@@ -97,6 +97,19 @@ class MediaInfoPage(ctk.CTkFrame):
     def log(self, message: str, level: str = "info") -> None:
         self.logbox.log(message, level)
 
+    def reset_state(self) -> None:
+        """Limpa caminho, relatório gerado e status da mídia anterior."""
+        if self._worker and self._worker.is_alive():
+            self._cancel.set()
+        self.path_var.set("")
+        self._files = []
+        self._set_output("O MediaInfo gerado aparecerá aqui.\n")
+        self.info_label.configure(text="")
+        self.mode_var.set("Filme (arquivo)" if self.app.is_movie else "Série (pasta)")
+        self._on_mode_change()
+        self.status_label.configure(text="Selecione o filme ou a temporada.", text_color=FG_MUTED)
+        self.logbox.clear()
+
     def _mode_is_movie(self) -> bool:
         return self.mode_var.get().startswith("Filme")
 

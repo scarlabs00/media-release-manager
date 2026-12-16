@@ -95,6 +95,19 @@ class RemuxPage(ctk.CTkFrame):
     def log(self, message: str, level: str = "info") -> None:
         self.logbox.log(message, level)
 
+    def reset_state(self) -> None:
+        """Limpa pasta/listagem/resultados da temporada anterior."""
+        if self._worker and self._worker.is_alive():
+            self._cancel.set()
+        self.folder_var.set("")
+        self._files = []
+        self._status_by_file = {}
+        self.table.clear()
+        self.progress.set(0)
+        self.status_label.configure(text="Selecione uma pasta e clique em Listar MP4.",
+                                    text_color=FG_MUTED)
+        self.logbox.clear()
+
     def on_show(self) -> None:
         if self.app.scan is not None and not self.folder_var.get():
             self.folder_var.set(str(self.app.scan.folder))

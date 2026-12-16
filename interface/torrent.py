@@ -154,6 +154,15 @@ class TorrentPage(ctk.CTkFrame):
         self.output_box.insert("1.0", text)
         self.output_box.configure(state="disabled")
 
+    def reset_state(self) -> None:
+        """Limpa alvo, nome, resultado e metadados da mídia anterior."""
+        self.target_var.set("")
+        self.name_var.set("")
+        self._last_result = None
+        self._write_output("Os metadados do torrent criado aparecerão aqui.\n")
+        self.status_label.configure(text="", text_color=FG_MUTED)
+        self.logbox.clear()
+
     def on_show(self) -> None:
         self._sync_media_type()
         if not self.target_var.get():

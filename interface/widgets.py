@@ -101,6 +101,12 @@ class LogBox(ctk.CTkTextbox):
         self.see("end")
         self.configure(state="disabled")
 
+    def clear(self) -> None:
+        """Apaga o conteúdo do log (usado ao trocar de pasta/temporada)."""
+        self.configure(state="normal")
+        self.delete("1.0", "end")
+        self.configure(state="disabled")
+
 
 class RangeSlider(ctk.CTkFrame):
     """Slider de duas pontas (intervalo) em porcentagem, com valores 0..100."""

@@ -252,6 +252,33 @@ class ScreenshotsPage(ctk.CTkFrame):
         if self._plan_mode is not None:
             self._rebuild_plan_rows(resample=False)
 
+    def reset_state(self) -> None:
+        """Limpa caminho, plano de capturas e galeria da mídia anterior."""
+        if self._worker and self._worker.is_alive():
+            self._cancel.set()
+        self.path_var.set("")
+        self.name_var.set("")
+        self.season_var.set("")
+        self._episodes = []
+        self._movie_path = None
+        self._movie_duration = None
+        self._results = []
+        self._plan_mode = None
+        self._clear_plan_widgets()
+        self._clear_gallery()
+        self.mode_var.set("Filme (arquivo)" if self.app.is_movie else "Série (pasta)")
+        self._on_mode_change()
+        self._clear_plan_widgets()
+        self._plan_mode = None
+        self.plan_hint.configure(
+            text="Selecione a pasta da temporada para listar os episódios."
+            if not self.app.is_movie else "Selecione o arquivo do filme.")
+        self.progress.set(0)
+        self.status_label.configure(text="Selecione uma série ou filme.", text_color=FG_MUTED)
+        self.logbox.clear()
+        self._update_dest_preview()
+        self._update_range_label()
+
     def on_show(self) -> None:
         scan = self.app.scan
         if self.app.is_movie and not self.path_var.get():

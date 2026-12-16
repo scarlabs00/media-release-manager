@@ -23,6 +23,7 @@ class DashboardPage(ctk.CTkFrame):
     def __init__(self, master: ctk.CTkFrame, app) -> None:
         super().__init__(master, fg_color=BG, corner_radius=0)
         self.app = app
+        self._loaded_path: str | None = None
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(4, weight=1)
 
@@ -117,7 +118,8 @@ class DashboardPage(ctk.CTkFrame):
             self.app.settings.save()
         except OSError as exc:
             self.log(f"AVISO: não foi possível salvar o tipo de conteúdo: {exc}")
-        # limpa o caminho se ele não corresponde ao novo tipo
+        # o tipo mudou: descarta todo o estado da mídia anterior
+        self.app.reset_workspace()
         current = self.folder_var.get().strip()
         if current:
             p = Path(current)
@@ -158,6 +160,35 @@ class DashboardPage(ctk.CTkFrame):
     def log(self, message: str, level: str = "info") -> None:
         self.logbox.log(message, level)
 
+    def reset_state(self) -> None:
+        """Limpa resultados/campos derivados da mídia anterior (mantém o caminho digitado)."""
+        self._loaded_path = None
+        self.series_var.set("")
+        self.season_var.set("")
+        self.tags_var.set(str(self.app.settings.get("release_tags", "") or ""))
+        self.table.clear()
+        self.status_label.configure(text="Nenhuma temporada analisada.", text_color=FG_MUTED)
+        self.logbox.clear()
+
+    @staticmethod
+    def _same_path(a: str | Path, b: str | Path) -> bool:
+        try:
+            return Path(a).resolve() == Path(b).resolve()
+        except OSError:
+            return str(a) == str(b)
+
+    def _reset_if_target_changed(self, new_path: str | Path) -> None:
+        """Reseta o workspace quando o alvo selecionado é diferente do atual."""
+        scan = self.app.scan
+        movie = getattr(self.app, "movie_file", None)
+        current: str | Path | None = self._loaded_path
+        if movie is not None:
+            current = movie
+        elif scan is not None:
+            current = scan.folder
+        if current is not None and not self._same_path(new_path, current):
+            self.app.reset_workspace()
+
     def pick_folder(self) -> None:
         if self.app.is_movie:
             path = filedialog.askopenfilename(
@@ -181,6 +212,7 @@ class DashboardPage(ctk.CTkFrame):
         if not raw or not Path(raw).is_dir():
             messagebox.showwarning("Pasta inválida", "Selecione uma pasta de temporada existente.")
             return
+        self._reset_if_target_changed(raw)
         self.status_label.configure(text="Analisando...", text_color=FG_MUTED)
         self.log(f"Analisando pasta: {raw}")
 
@@ -199,9 +231,11 @@ class DashboardPage(ctk.CTkFrame):
             messagebox.showwarning("Arquivo inválido", "Selecione um arquivo de filme existente.")
             return
         movie = Path(raw)
+        self._reset_if_target_changed(movie)
         size = movie.stat().st_size
         self.app.scan = None
         self.app.movie_file = movie
+        self._loaded_path = str(movie)
         self.series_var.set("")
         self.season_var.set("")
         self.table.set_rows([("Filme", movie.name, human_size(size), "Arquivo", "OK")],
@@ -220,6 +254,8 @@ class DashboardPage(ctk.CTkFrame):
 
     def _on_scan_done(self, scan) -> None:
         self.app.scan = scan
+        self.app.movie_file = None
+        self._loaded_path = str(scan.folder)
         self.series_var.set(scan.series or "")
         self.season_var.set(str(scan.season) if scan.season is not None else "")
 

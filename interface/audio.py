@@ -104,6 +104,21 @@ class AudioPage(ctk.CTkFrame):
     def log(self, message: str, level: str = "info") -> None:
         self.logbox.log(message, level)
 
+    def reset_state(self) -> None:
+        """Limpa caminho, tabela, detalhes e faixas DUAL da mídia anterior."""
+        if self._worker and self._worker.is_alive():
+            self._cancel.set()
+        self.folder_var.set("")
+        self._episodes = []
+        self._infos = {}
+        self._dual = {}
+        self._dual_detected = False
+        self.table.clear()
+        self.dual_banner.configure(text="")
+        self.progress.set(0)
+        self._set_details("Selecione um episódio na tabela para ver os detalhes das faixas.\n")
+        self.logbox.clear()
+
     def _apply_mode_texts(self) -> None:
         if getattr(self, "path_label", None) is None:
             return

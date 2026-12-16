@@ -128,6 +128,25 @@ class MSMApp(ctk.CTk):
         self._refresh_nav(key)
 
     # -------------------------------------------------------- utilidades
+    def reset_workspace(self) -> None:
+        """Limpa todo o estado da pasta/arquivo atual (scan e páginas).
+
+        Chamado pela Dashboard quando o usuário troca de pasta/arquivo ou de tipo
+        de conteúdo, para não sobrar dados da mídia anterior em nenhuma página.
+        Histórico e Configurações são preservados.
+        """
+        self.scan = None
+        self.movie_file = None
+        for key, page in self._pages.items():
+            if key in ("history", "settings"):
+                continue
+            reset = getattr(page, "reset_state", None)
+            if callable(reset):
+                try:
+                    reset()
+                except Exception:  # noqa: BLE001 - uma página não deve travar as outras
+                    log.exception("Falha ao resetar página %s", key)
+
     @property
     def media_type(self) -> str:
         """'series' (padrão) ou 'movie' — definido na primeira tela (Dashboard)."""

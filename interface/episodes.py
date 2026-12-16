@@ -83,6 +83,19 @@ class EpisodesPage(ctk.CTkFrame):
     def log(self, message: str, level: str = "info") -> None:
         self.logbox.log(message, level)
 
+    def reset_state(self) -> None:
+        """Descarta prévia/template/exemplo da temporada anterior."""
+        self._plan = None
+        self._folder_pair = None
+        self.series_var.set("")
+        self.season_var.set("")
+        self.template_var.set(str(self.app.settings.get("naming_template") or DEFAULT_TEMPLATE))
+        self.example_var.set("")
+        self.tags_var.set(str(self.app.settings.get("release_tags", "") or ""))
+        self.table.clear()
+        self.summary.configure(text="Analise uma temporada no Dashboard.", text_color=FG_MUTED)
+        self.logbox.clear()
+
     def on_show(self) -> None:
         scan = self.app.scan
         if scan is not None and not self.series_var.get():
