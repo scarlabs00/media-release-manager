@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -141,18 +142,22 @@ class MediaInfo:
 
 
 def _bundled_tool(tool: str) -> str | None:
-    """Procura FFmpeg/FFprobe instalados pelo instalar.bat em app_data/ffmpeg/bin."""
+    """Procura FFmpeg/FFprobe locais: app_data/ffmpeg/bin e, no app instalado,
+    a pasta ffmpeg/bin ao lado do executável (embutida pelo instalador)."""
     stem = Path(tool).stem.lower()
     if stem not in ("ffmpeg", "ffprobe"):
         return None
-    bin_dir = app_data_dir() / "ffmpeg" / "bin"
     names = [stem]
     if os.name == "nt":
         names.insert(0, f"{stem}.exe")
-    for name in names:
-        candidate = bin_dir / name
-        if candidate.is_file():
-            return str(candidate)
+    candidate_dirs = [app_data_dir() / "ffmpeg" / "bin"]
+    if getattr(sys, "frozen", False):
+        candidate_dirs.append(Path(sys.executable).resolve().parent / "ffmpeg" / "bin")
+    for bin_dir in candidate_dirs:
+        for name in names:
+            candidate = bin_dir / name
+            if candidate.is_file():
+                return str(candidate)
     return None
 
 

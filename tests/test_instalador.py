@@ -207,6 +207,27 @@ class TestBootstrapBatch(unittest.TestCase):
         self.assertIn("--check", text)
         self.assertIn("py -3.13", text)
 
+    def test_media_probe_encontra_ffmpeg_embutido_ao_lado_do_exe(self):
+        from core import media_probe
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            exe_dir = root / "app"
+            bin_dir = exe_dir / "ffmpeg" / "bin"
+            bin_dir.mkdir(parents=True)
+            name = "ffmpeg.exe" if instalar.os.name == "nt" else "ffmpeg"
+            local = bin_dir / name
+            local.write_bytes(b"fake")
+            app_data = root / "appdata"
+            app_data.mkdir()
+            fake_exe = exe_dir / "MediaReleaseManager.exe"
+            fake_exe.write_bytes(b"")
+            with mock.patch.object(media_probe, "app_data_dir", return_value=app_data), \
+                 mock.patch.object(media_probe.shutil, "which", return_value=None), \
+                 mock.patch.object(media_probe.sys, "frozen", True, create=True), \
+                 mock.patch.object(media_probe.sys, "executable", str(fake_exe)):
+                self.assertEqual(media_probe.tool_path("ffmpeg"), str(local))
+
     def test_media_probe_encontra_ffmpeg_local_do_instalador(self):
         from core import media_probe
 

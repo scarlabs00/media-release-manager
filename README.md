@@ -14,14 +14,54 @@ Repositório: https://github.com/scarlabs00/media-release-manager
 ## Requisitos
 
 - Windows 10/11 (x64).
-- Python **3.13** com tkinter (o `instalar.bat` instala se faltar).
-- FFmpeg e FFprobe no PATH, instalados localmente pelo `instalar.bat` ou
-  configurados na página Configurações.
+- Nenhuma instalação adicional para o usuário final: o instalador já inclui o
+  executável, o FFmpeg/FFprobe e o desinstalador.
 
-## Instalação automática (recomendada)
+## Instalação para usuários (recomendada)
+
+Baixe o arquivo **`MediaReleaseManager-Setup-<versão>.exe`** na página de
+[Releases](https://github.com/scarlabs00/media-release-manager/releases) e
+execute-o. Não é preciso Python, FFmpeg, `.bat` nem administrador:
+
+- Instalação por usuário em `%LOCALAPPDATA%\Programs\Media Release Manager`
+  (ou para todos os usuários, se escolhido no assistente).
+- FFmpeg e FFprobe embutidos em `<instalação>\ffmpeg\bin` — o app encontra
+  automaticamente.
+- Atalhos no Menu Iniciar e, opcionalmente, na Área de Trabalho.
+- Desinstalador em **Configurações → Aplicativos → Aplicativos instalados**.
+- Atualizações mantêm o mesmo `AppId` e preservam os dados do usuário em
+  `%APPDATA%\MediaReleaseManager`.
+
+### Gerar o instalador (desenvolvedor / CI)
+
+O instalador é gerado com o **Inno Setup 6** pelo script Python
+`tools/build_installer.py` (sem `.bat`):
+
+```powershell
+pip install -r requirements.txt
+python tools\build_installer.py
+```
+
+O script roda os testes, gera o executável com PyInstaller (`MediaReleaseManager.spec`),
+baixa/extrai o FFmpeg para `build\ffmpeg\bin`, compila
+`installer\MediaReleaseManager.iss` e grava o resultado em:
+
+```
+dist\installer\MediaReleaseManager-Setup-1.0.0.exe
+```
+
+Opções: `--skip-tests`, `--skip-pyinstaller`, `--skip-ffmpeg`,
+`--ffmpeg-zip <arquivo.zip>`, `--iscc <ISCC.exe>`, `--prepare-only`, `--version X.Y.Z`.
+
+No GitHub Actions, o workflow **Build Installer**
+(`.github/workflows/build-installer.yml`) roda em `workflow_dispatch` e em tags
+`v*` (publicando o `.exe` em Releases).
+
+## Instalação via código-fonte (desenvolvimento)
 
 Baixe/copie a pasta do projeto e execute **`instalar.bat`** (duplo clique). Ele verifica
-e instala tudo o que falta, sem precisar de administrador:
+e instala tudo o que falta, sem precisar de administrador (uso opcional para
+desenvolvimento; o usuário final não precisa dele):
 
 1. **Python**: procura 3.13/3.12/3.10+ (inclusive `.venv` e caminhos padrão). Se não
    houver, instala o Python 3.13 via `winget` ou baixa o instalador oficial do python.org
@@ -68,12 +108,13 @@ python main.py
 python3 -m unittest discover -s tests -t . -v
 ```
 
-São 141 testes cobrindo scanner, nomenclatura (presets, inferência e prévia),
+São 154 testes cobrindo scanner, nomenclatura (presets, inferência e prévia),
 renomeação de episódios e da pasta da temporada, remux, FFprobe/DUAL,
 screenshots, torrent (bencode, info_hash, mktorrent, redação de passkey em
 URL de tracker), histórico/configurações, MediaInfo, empacotamento (spec, ícone,
 fechamento de conexões SQLite) e instalador (detecção de Python/FFmpeg,
-extração do zip, download, venv, atalhos e bootstrap `instalar.bat`).
+extração do zip, download, venv, atalhos, bootstrap `instalar.bat`), build do
+instalador profissional (script `.iss`, ISCC, FFmpeg embutido e workflow de CI).
 
 ## Estrutura
 
@@ -84,8 +125,10 @@ Media-Release-Manager/
   instalar.bat               instalador completo (Python, FFmpeg, .venv, exe, atalhos)
   executar.bat               cria .venv, instala deps, diagnostica e abre o app
   testar.bat                 diagnostico + testes automaticos
-  empacotar.bat              testes + build do executavel (dist/)
+  empacotar.bat              testes + build do executavel (dist/) — legado
   diagnostico.py             checagem de ambiente (Python, deps, FFmpeg, pastas)
+  installer/                 MediaReleaseManager.iss (Inno Setup) + aviso do instalador
+  tools/build_installer.py   build profissional: PyInstaller + FFmpeg + Setup .exe
   tools/instalar.py          lógica do instalador/verificador (também roda no Linux)
   tools/gerar_icone.py       gera resources/icons/app.ico (stdlib apenas)
   interface/  app.py, dashboard.py, episodes.py, remux.py, audio.py, mediainfo.py,
@@ -99,7 +142,8 @@ Media-Release-Manager/
   resources/  icons/app.ico
   tests/      test_core, test_naming, test_mediainfo, test_remux,
               test_media_probe, test_screenshots, test_torrent,
-              test_report_settings, test_packaging, test_instalador
+              test_report_settings, test_packaging, test_instalador,
+              test_build_installer
 ```
 
 ## Onde ficam os dados

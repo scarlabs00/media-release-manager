@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, Iterable, Sequence
 
 from core import bencode
-from utils.helpers import VIDEO_EXTENSIONS, sanitize_filename
+from utils.helpers import APP_TITLE, APP_VERSION, VIDEO_EXTENSIONS, sanitize_filename
 from utils.logger import get_logger, redact
 from utils.validators import validate_piece_length, validate_tracker_url
 
@@ -28,7 +28,7 @@ log = get_logger("torrent")
 
 DEFAULT_PIECE_LENGTH = 1 << 22  # 4 MiB (-l 22)
 DEFAULT_OUTPUT_DIRNAME = "Torrents"
-CREATOR = "Media Release Manager 1.0"
+CREATOR = f"{APP_TITLE} {APP_VERSION}"
 
 # Pastas e extensões auxiliares que NÃO entram no torrent por padrão
 EXCLUDED_DIRS = {"torrents", "screenshots", ".git", "__pycache__"}

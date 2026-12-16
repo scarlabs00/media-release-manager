@@ -1,0 +1,17 @@
+﻿Media Release Manager
+=====================
+
+Este instalador instala o aplicativo completo, sem precisar de Python, FFmpeg
+ou scripts .bat no computador:
+
+  - Media Release Manager (executável nativo)
+  - FFmpeg e FFprobe embutidos (usados em remux, MediaInfo, áudio/vídeo e screenshots)
+  - Atalhos no Menu Iniciar e, opcionalmente, na Área de Trabalho
+  - Desinstalador em Configurações > Aplicativos > Aplicativos instalados
+
+A instalação é feita por usuário (não exige administrador). Seus dados
+(configurações, histórico e logs) ficam em %APPDATA%\MediaReleaseManager e
+são preservados na desinstalação.
+
+Ao final, o aplicativo pode ser aberto imediatamente pela própria janela do
+instalador.
