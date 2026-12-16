@@ -213,6 +213,16 @@ def parse_example(example: str) -> ExamplePattern:
                           season=season, episode=episode, extension=ext)
 
 
+def resolve_example_season(pattern: ExamplePattern, scan_season: int | None) -> int | None:
+    """Temporada efetiva ao aplicar um exemplo: a da pasta analisada tem prioridade.
+
+    O exemplo (ex.: um release da S07) serve para extrair template e tags; se a
+    temporada analisada já é conhecida (ex.: pasta 's08'), ela não deve ser
+    sobrescrita pela temporada do exemplo.
+    """
+    return scan_season if scan_season is not None else pattern.season
+
+
 def preview_example(template: str, tags: str = "", *, series: str = "Serie",
                     season: int = 1, episode: int = 1, title: str = "Piloto",
                     extension: str = ".mkv") -> str:

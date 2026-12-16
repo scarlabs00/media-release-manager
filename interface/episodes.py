@@ -5,7 +5,7 @@ from tkinter import messagebox
 
 import customtkinter as ctk
 
-from core.naming import FOLDER_DEFAULT_TEMPLATE, parse_example
+from core.naming import DEFAULT_TEMPLATE, FOLDER_DEFAULT_TEMPLATE, parse_example, resolve_example_season
 from core.renamer import (
     apply_folder_rename,
     apply_plan,
@@ -91,20 +91,27 @@ class EpisodesPage(ctk.CTkFrame):
         self.refresh_preview()
 
     def apply_example(self) -> None:
-        """Interpreta o nome colado e aplica série, temporada, template e tags a todos."""
+        """Interpreta o nome colado e aplica série, temporada, template e tags a todos.
+
+        A temporada analisada na pasta (ex.: 's08') prevalece sobre a do exemplo;
+        o exemplo (ex.: um release da S07) serve só para extrair template e tags.
+        """
         try:
             pattern = parse_example(self.example_var.get())
         except ValueError as exc:
             messagebox.showwarning("Exemplo inválido", str(exc))
             return
+        scan = self.app.scan
+        scan_season = scan.season if scan is not None else None
+        season = resolve_example_season(pattern, scan_season)
         if pattern.series:
             self.series_var.set(pattern.series)
-        if pattern.season is not None:
-            self.season_var.set(str(pattern.season))
+        if season is not None:
+            self.season_var.set(str(season))
         self.template_var.set(pattern.template)
         self.tags_var.set(pattern.tags)
         self.log(
-            f"Padrão aplicado: série={pattern.series or '—'}, temporada={pattern.season}, "
+            f"Padrão aplicado: série={pattern.series or '—'}, temporada={season}, "
             f"tags={pattern.tags or '—'}"
         )
         self.refresh_preview()

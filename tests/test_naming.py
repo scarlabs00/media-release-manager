@@ -13,6 +13,7 @@ from core.naming import (  # noqa: E402
     infer_pattern,
     parse_example,
     render_folder_name,
+    resolve_example_season,
     preset_template,
     preview_example,
     render_name,
@@ -89,6 +90,19 @@ class TestInferPattern(unittest.TestCase):
         self.assertEqual((pattern.season, pattern.episode), (3, 12))
         self.assertEqual(pattern.tags, " - 720p.BluRay.x264")
         self.assertEqual(pattern.extension, ".mkv")
+
+    def test_example_season_does_not_override_scanned_season(self):
+        # Pasta 's08' (temporada 8) + exemplo de release da S07: mantém a S08.
+        pattern = parse_example("NCIS.S07.720p.AMZN.WEB-DL.DDP2.0.H.264.DUAL-NoGroup")
+        self.assertEqual(pattern.season, 7)
+        self.assertEqual(resolve_example_season(pattern, 8), 8)
+        self.assertEqual(resolve_example_season(pattern, None), 7)
+        self.assertEqual(
+            render_folder_name(series="NCIS",
+                               season=resolve_example_season(pattern, 8),
+                               tags=pattern.tags),
+            "NCIS.S08.720p.AMZN.WEB-DL.DDP2.0.H.264.DUAL-NoGroup",
+        )
 
     def test_invalid_example(self):
         for bad in ("", "   ", "sem-numero-de-episodio.mkv"):
