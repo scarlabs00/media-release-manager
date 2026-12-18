@@ -190,24 +190,11 @@ class EpisodesPage(ctk.CTkFrame):
         if plan is None or not self.app.scan:
             messagebox.showinfo("Prévia", "Analise uma temporada no Dashboard primeiro.")
             return
-        actionable = plan.actionable
-        if not actionable:
-            messagebox.showinfo("Renomeação", "Nenhum arquivo será renomeado.")
-            return
-        preview = "\n".join(f"{p.old.name}  ->  {p.new.name}" for p in actionable[:8])
-        if len(actionable) > 8:
-            preview += f"\n... e mais {len(actionable) - 8}"
-        if not messagebox.askyesno("Confirmar", f"Renomear {len(actionable)} arquivo(s)?\n\n{preview}"):
-            self.log("Renomeação cancelada.")
-            return
-        results = apply_plan(plan)
-        ok = sum(1 for r in results if r["status"] == "ok")
-        errs = [f"{r['old']}: {r['message']}" for r in results if r["status"] != "ok"]
-        self.log(f"{ok} arquivo(s) renomeado(s), {len(errs)} falha(s).")
         scan = self.app.scan
-        history_details = list(results)
-        new_folder = scan.folder
-        if not errs and not self.app.is_movie:
+        actionable = plan.actionable
+
+        folder_pair = None
+        if not self.app.is_movie:
             folder_pair = self._folder_pair
             if folder_pair is None:
                 season = (int(self.season_var.get())
@@ -218,6 +205,37 @@ class EpisodesPage(ctk.CTkFrame):
                     template=str(self.app.settings.get("folder_template")
                                  or FOLDER_DEFAULT_TEMPLATE),
                 )
+        folder_actionable = (folder_pair is not None and folder_pair.status == "ok"
+                             and folder_pair.changes)
+
+        if not actionable and not folder_actionable:
+            messagebox.showinfo("Renomeação", "Nenhum arquivo ou pasta será renomeado.")
+            return
+
+        preview_lines = [f"{p.old.name}  ->  {p.new.name}" for p in actionable[:8]]
+        if len(actionable) > 8:
+            preview_lines.append(f"... e mais {len(actionable) - 8}")
+        if folder_actionable:
+            preview_lines.append(f"[Pasta] {folder_pair.old.name}  ->  {folder_pair.new.name}")
+        preview = "\n".join(preview_lines)
+
+        if actionable:
+            question = f"Renomear {len(actionable)} arquivo(s)?"
+            if folder_actionable:
+                question += "\nA pasta da temporada também será renomeada."
+        else:
+            question = "Renomear a pasta da temporada?"
+        if not messagebox.askyesno("Confirmar", f"{question}\n\n{preview}"):
+            self.log("Renomeação cancelada.")
+            return
+
+        results = apply_plan(plan)
+        ok = sum(1 for r in results if r["status"] == "ok")
+        errs = [f"{r['old']}: {r['message']}" for r in results if r["status"] != "ok"]
+        self.log(f"{ok} arquivo(s) renomeado(s), {len(errs)} falha(s).")
+        history_details = list(results)
+        new_folder = scan.folder
+        if not errs and not self.app.is_movie and folder_pair is not None:
             if folder_pair.status == "ok":
                 folder_res = apply_folder_rename(folder_pair)
                 history_details.append(folder_res)

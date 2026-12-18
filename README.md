@@ -176,8 +176,7 @@ Define o **tipo de conteúdo** (`Seriado` = pasta da temporada, uma temporada
 por torrent; `Filme` = arquivo do filme, sem pasta), seleciona a pasta/arquivo
 e analisa. Mostra os episódios (`Episódio | Arquivo | Tamanho | Origem |
 Situação`), duplicados, arquivos sem número e não reconhecidos. Permite
-**Processar temporada** (com opção de renomear) e **Preparar prévia de
-renomeação**.
+**Preparar prévia de renomeação**.
 
 ### Episódios (renomeação)
 

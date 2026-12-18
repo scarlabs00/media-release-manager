@@ -7,13 +7,6 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 
 from core.media_probe import check_dual_folder, ensure_tool, mentions_dual, summarize_dual
-from core.naming import FOLDER_DEFAULT_TEMPLATE
-from core.renamer import (
-    apply_folder_rename,
-    apply_plan,
-    plan_folder_rename,
-    plan_renames,
-)
 from core.scanner import scan_folder
 from interface.widgets import ACCENT, BG, BG_CARD, FG, FG_MUTED, DataTable, LogBox
 from utils.helpers import VIDEO_EXTENSIONS, human_size
@@ -98,14 +91,8 @@ class DashboardPage(ctk.CTkFrame):
         # --- ações ---
         actions = ctk.CTkFrame(self, fg_color="transparent")
         actions.grid(row=5, column=0, padx=24, pady=(4, 8), sticky="ew")
-        self.rename_check = ctk.CTkCheckBox(actions, text="Renomear episódios", checkbox_width=18, checkbox_height=18)
-        self.rename_check.select()
-        self.rename_check.grid(row=0, column=0, padx=(0, 16))
-        ctk.CTkButton(actions, text="Processar temporada", height=40, fg_color=ACCENT,
-                      command=self.process_season).grid(row=0, column=1, padx=(0, 16))
-        ctk.CTkButton(actions, text="Preparar prévia de renomeação", fg_color="transparent",
-                      border_width=1, border_color="#3a3a42",
-                      command=self.go_to_episodes).grid(row=0, column=2)
+        ctk.CTkButton(actions, text="Preparar prévia de renomeação", height=40, fg_color=ACCENT,
+                      command=self.go_to_episodes).grid(row=0, column=0)
 
         self.logbox = LogBox(self, height=110)
         self.logbox.grid(row=6, column=0, padx=24, pady=(0, 20), sticky="ew")
@@ -301,83 +288,6 @@ class DashboardPage(ctk.CTkFrame):
         self.app.show_page("episodes")
         if hasattr(page, "refresh_preview"):
             page.refresh_preview()  # type: ignore[attr-defined]
-
-    def process_season(self) -> None:
-        scan = self.app.scan
-        if scan is None:
-            messagebox.showinfo("Nada a processar", "Analise uma temporada primeiro.")
-            return
-        if not self.rename_check.get():
-            messagebox.showinfo("Operações", "Selecione ao menos uma operação.")
-            return
-
-        series = self.series_var.get().strip() or (scan.series or "")
-        season_str = self.season_var.get().strip()
-        season = int(season_str) if season_str.isdigit() else scan.season
-        tags = self.tags_var.get().strip()
-        plan = plan_renames(
-            scan, series=series, season=season,
-            template=str(self.app.settings.get("naming_template")),
-            tags=tags,
-        )
-        if plan.has_conflicts or plan.errors:
-            self.log("Existem conflitos/erros; revise na página Episódios antes de aplicar.")
-        actionable = plan.actionable
-        if not actionable:
-            self.log("Nenhum arquivo precisa ser renomeado.")
-            return
-        preview = "\n".join(f"{p.old.name}  ->  {p.new.name}" for p in actionable[:8])
-        if len(actionable) > 8:
-            preview += f"\n... e mais {len(actionable) - 8} arquivo(s)"
-        if not messagebox.askyesno("Confirmar renomeação",
-                                   f"Renomear {len(actionable)} arquivo(s)?\n\n{preview}"):
-            self.log("Operação cancelada pelo usuário.")
-            return
-
-        results = apply_plan(plan)
-        ok = sum(1 for r in results if r["status"] == "ok")
-        errors = [f"{r['old']}: {r['message']}" for r in results if r["status"] != "ok"]
-        self.log(f"Renomeação: {ok} concluído(s), {len(errors)} falha(s).")
-        history_details = list(results)
-        new_folder = scan.folder
-        if not errors and not self.app.is_movie:
-            folder_pair = plan_folder_rename(
-                scan.folder, series=series, season=season, tags=tags,
-                template=str(self.app.settings.get("folder_template")
-                             or FOLDER_DEFAULT_TEMPLATE),
-            )
-            if folder_pair.status == "ok":
-                folder_res = apply_folder_rename(folder_pair)
-                history_details.append(folder_res)
-                if folder_res["status"] == "ok":
-                    new_folder = folder_pair.new
-                    self.folder_var.set(str(new_folder))
-                    self.log(f"Pasta renomeada: {folder_pair.old.name} -> {folder_pair.new.name}")
-                else:
-                    errors.append(f"Pasta: {folder_res.get('message') or folder_res['status']}")
-            elif folder_pair.status == "conflict":
-                self.log(f"AVISO pasta: {folder_pair.message} ({folder_pair.new.name})")
-            elif folder_pair.status == "error":
-                self.log(f"AVISO pasta: {folder_pair.message}")
-        elif self.app.is_movie:
-            self.log("Modo Filme: pasta não é renomeada (filme sem pasta).")
-        self.app.db.add_history(
-            "rename", "ok" if not errors else "partial", series=series, season=season,
-            folder=str(new_folder), episode_count=ok,
-            details=history_details, errors=errors,
-        )
-        if not errors:
-            min_size = int(self.app.settings.get("min_episode_bytes", 0) or 0)
-            try:
-                fresh_scan = scan_folder(new_folder, min_size=min_size)
-                self.app.scan = fresh_scan
-            except OSError:
-                fresh_scan = scan
-            self.analyze()
-            if self._dual_flagged(fresh_scan):
-                self.verify_dual(fresh_scan)
-        else:
-            messagebox.showwarning("Renomeação parcial", "\n".join(errors[:10]))
 
     # ------------------------------------------------------------- DUAL
     def _dual_flagged(self, scan) -> bool:

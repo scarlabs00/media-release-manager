@@ -46,8 +46,8 @@ class AudioPage(ctk.CTkFrame):
         ctk.CTkLabel(
             header,
             text="Analisa a pasta da temporada (série) ou o arquivo do filme com FFprobe: idiomas "
-                 "declarados nas faixas (por/pob/pt, eng), codec, canais, sample rate; e no vídeo: "
-                 "codec, resolução, FPS, duração, HDR e perfil.",
+                 "declarados nas faixas (por/pob/pt, eng), codec, canais, sample rate; no vídeo: "
+                 "codec, resolução, FPS, duração, HDR e perfil; e nas legendas: idiomas e codecs.",
             text_color=FG_MUTED, justify="left", wraplength=900,
         ).grid(row=1, column=0, pady=(4, 0), sticky="w")
 
@@ -84,9 +84,9 @@ class AudioPage(ctk.CTkFrame):
         table_frame.grid_columnconfigure(0, weight=1)
         self.table = DataTable(
             table_frame,
-            columns=("ep", "audio", "codecs", "langs", "video"),
-            labels=("Episódio", "Faixas", "Áudio", "Idiomas declarados", "Vídeo"),
-            widths=(95, 65, 150, 250, 250), height=12,
+            columns=("ep", "tracks", "langs", "summary", "subs"),
+            labels=("Episódio", "Faixas", "Idiomas declarados", "Resumo", "Legendas"),
+            widths=(95, 65, 180, 360, 200), height=12,
         )
         self.table.grid(row=0, column=0, sticky="nsew", padx=6, pady=6)
         self.table.tree.bind("<<TreeviewSelect>>", self._on_select)
@@ -265,14 +265,18 @@ class AudioPage(ctk.CTkFrame):
             self._dual[name] = dual
             dual_results.append(dual)
             ep_label = self._episode_label(name)
-            video = info.video_summary if info.ok else "erro"
-            codecs = info.audio_codecs_summary if info.ok else "—"
+            if info.ok:
+                summary = f"{info.video_summary} | áudio: {info.audio_codecs_summary}"
+                subs = info.subtitle_summary
+            else:
+                summary = "erro"
+                subs = "—"
             rows.append((
                 ep_label,
                 info.audio_count,
-                codecs,
                 ", ".join(info.declared_languages) or "—",
-                video,
+                summary,
+                subs,
             ))
             tags.append(STATUS_TAG.get(dual.status, ""))
         self.table.set_rows(rows, tags)
@@ -363,7 +367,13 @@ class AudioPage(ctk.CTkFrame):
                 f"sample_rate={t.sample_rate or '—'} | "
                 f"bitrate={f'{t.bitrate // 1000} kbps' if t.bitrate else '—'} | "
                 f"{'default' if t.default else ''}")
-        if info.subtitle_codecs:
+        if info.subtitles:
+            lines.append(f"Legendas ({len(info.subtitles)} faixa(s)):")
+            for s in info.subtitles:
+                lines.append(
+                    f"  #{s.index} idioma={s.language or '—'} ({s.language_name}) | "
+                    f"título={s.title or '—'} | codec={s.codec}")
+        elif info.subtitle_codecs:
             lines.append(f"Legendas: {', '.join(info.subtitle_codecs)}")
         dual = self._dual.get(info.path.name)
         if dual:

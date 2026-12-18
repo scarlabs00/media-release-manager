@@ -69,6 +69,22 @@ class AudioTrack:
 
 
 @dataclass
+class SubtitleTrack:
+    index: int
+    codec: str
+    language: str | None = None
+    title: str = ""
+
+    @property
+    def language_code(self) -> str | None:
+        return normalize_lang(self.language)
+
+    @property
+    def language_name(self) -> str:
+        return lang_display_name(self.language) if self.language else "Sem tag"
+
+
+@dataclass
 class MediaInfo:
     path: Path
     container: str = ""
@@ -78,6 +94,7 @@ class MediaInfo:
     video: list[VideoTrack] = field(default_factory=list)
     audio: list[AudioTrack] = field(default_factory=list)
     subtitle_codecs: list[str] = field(default_factory=list)
+    subtitles: list[SubtitleTrack] = field(default_factory=list)
     error: str = ""
 
     @property
@@ -138,6 +155,19 @@ class MediaInfo:
             label = t.language_name
             ch = f"{t.channels}ch" if t.channels else ""
             parts.append(" ".join(x for x in (label, t.codec, ch) if x))
+        return " | ".join(parts)
+
+    @property
+    def subtitle_summary(self) -> str:
+        """Resumo das faixas de legenda: idioma (codec), por exemplo 'Português (subrip)'."""
+        if not self.subtitles:
+            return "—"
+        parts = []
+        for t in self.subtitles:
+            if t.language:
+                parts.append(f"{t.language_name} ({t.codec})")
+            else:
+                parts.append(t.codec)
         return " | ".join(parts)
 
 
@@ -278,7 +308,16 @@ def parse_probe_json(data: dict, path: Path) -> MediaInfo:
                 default=bool((stream.get("disposition") or {}).get("default")),
             ))
         elif kind == "subtitle":
-            info.subtitle_codecs.append(str(stream.get("codec_name", "?")))
+            tags = stream.get("tags") or {}
+            language = tags.get("language") or tags.get("LANGUAGE")
+            codec = str(stream.get("codec_name", "?"))
+            info.subtitle_codecs.append(codec)
+            info.subtitles.append(SubtitleTrack(
+                index=index,
+                codec=codec,
+                language=str(language) if language else None,
+                title=str(tags.get("title") or tags.get("TITLE") or ""),
+            ))
     return info
 
 
