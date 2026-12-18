@@ -9,7 +9,7 @@ from pathlib import Path
 
 APP_TITLE = "Media Release Manager"
 APP_NAME = "MediaReleaseManager"
-APP_VERSION = "1.0.2"
+APP_VERSION = "1.0.3"
 
 VIDEO_EXTENSIONS = {
     ".mkv", ".mp4", ".avi", ".mov", ".m4v", ".ts", ".m2ts", ".wmv", ".flv", ".webm", ".mpg", ".mpeg",
