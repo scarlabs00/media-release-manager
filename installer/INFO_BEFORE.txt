@@ -6,6 +6,7 @@ ou scripts .bat no computador:
 
   - Media Release Manager (executável nativo)
   - FFmpeg e FFprobe embutidos (usados em remux, MediaInfo, áudio/vídeo e screenshots)
+  - MediaInfo CLI embutido (gera o relatório idêntico ao programa MediaInfo)
   - Atalhos no Menu Iniciar e, opcionalmente, na Área de Trabalho
   - Desinstalador em Configurações > Aplicativos > Aplicativos instalados
 

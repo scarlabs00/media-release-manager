@@ -10,11 +10,12 @@ Também pode ser executado manualmente:
 Etapas:
   1. Python (>= 3.10; 3.13 recomendado) e tkinter
   2. FFmpeg/FFprobe (PATH, instalação local ou download do build essentials)
-  3. Ambiente virtual `.venv` + dependências (requirements.txt)
-  4. Diagnóstico do ambiente
-  5. Testes automáticos
-  6. Executável com PyInstaller (dist/MediaReleaseManager/MediaReleaseManager.exe)
-  7. Atalhos na Área de Trabalho e no Menu Iniciar
+  3. MediaInfo CLI (PATH, instalação local ou download oficial; opcional)
+  4. Ambiente virtual `.venv` + dependências (requirements.txt)
+  5. Diagnóstico do ambiente
+  6. Testes automáticos
+  7. Executável com PyInstaller (dist/MediaReleaseManager/MediaReleaseManager.exe)
+  8. Atalhos na Área de Trabalho e no Menu Iniciar
 """
 from __future__ import annotations
 
@@ -39,6 +40,15 @@ MIN_PYTHON = (3, 10)
 RECOMMENDED_PYTHON = (3, 13)
 FFMPEG_URL = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
 FFMPEG_TOOLS = ("ffmpeg", "ffprobe")
+# MediaInfo CLI (Windows x64): usado para gerar o relatório idêntico ao programa.
+MEDIAINFO_VERSION = "26.01"
+MEDIAINFO_URL = (
+    f"https://mediaarea.net/download/binary/mediainfo/{MEDIAINFO_VERSION}/"
+    f"MediaInfo_CLI_{MEDIAINFO_VERSION}_Windows_x64.zip"
+)
+MEDIAINFO_EXE = "MediaInfo.exe"
+MEDIAINFO_FILES = ("MediaInfo.exe", "LIBCURL.DLL")
+MEDIAINFO_LICENSE_FILES = ("LICENSE", "License.html")
 EXE_RELATIVE = Path("dist") / "MediaReleaseManager" / "MediaReleaseManager.exe"
 
 
@@ -173,6 +183,70 @@ def install_ffmpeg(app_data: Path | None = None, *, url: str = FFMPEG_URL,
             raise InstallerError("O ffmpeg baixado não executou corretamente.")
     except (OSError, subprocess.SubprocessError) as exc:
         raise InstallerError(f"Falha ao executar o ffmpeg instalado: {exc}") from exc
+    return target_bin
+
+
+# ------------------------------------------------------------------ MediaInfo
+def extract_mediainfo_zip(archive: Path, target_bin: Path) -> Path:
+    """Extrai MediaInfo.exe (+ LIBCURL.DLL e licença) do zip oficial do CLI."""
+    wanted = {name.lower() for name in MEDIAINFO_FILES + MEDIAINFO_LICENSE_FILES}
+    found: set[str] = set()
+    with zipfile.ZipFile(archive) as zf:
+        for member in zf.infolist():
+            if member.is_dir():
+                continue
+            name = Path(member.filename).name
+            if name.lower() not in wanted:
+                continue
+            target_bin.mkdir(parents=True, exist_ok=True)
+            dest = target_bin / name
+            with zf.open(member) as src, open(dest, "wb") as dst:
+                shutil.copyfileobj(src, dst)
+            found.add(name.lower())
+    if MEDIAINFO_EXE.lower() not in found:
+        raise InstallerError("O zip baixado não contém o MediaInfo.exe (MediaInfo CLI).")
+    return target_bin
+
+
+def find_mediainfo(app_data: Path | None = None) -> Path | None:
+    """Localiza o MediaInfo CLI no PATH ou em <app_data>/mediainfo/bin."""
+    data = app_data or app_data_dir()
+    local_bin = data / "mediainfo" / "bin"
+    for name in ("mediainfo", "mediainfo-cli", MEDIAINFO_EXE):
+        path = shutil.which(name)
+        if path:
+            return Path(path)
+    for name in (MEDIAINFO_EXE, "mediainfo.exe", "mediainfo"):
+        candidate = local_bin / name
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def install_mediainfo(app_data: Path | None = None, *, url: str = MEDIAINFO_URL,
+                      archive: Path | None = None) -> Path:
+    """Baixa e instala o MediaInfo CLI em <app_data>/mediainfo/bin."""
+    data = app_data or app_data_dir()
+    target_bin = data / "mediainfo" / "bin"
+    if archive is None:
+        cache = data / "mediainfo" / "mediainfo-cli.zip"
+        info(f"Baixando MediaInfo CLI de {url} ...")
+        archive = download_file(url, cache)
+    info(f"Extraindo MediaInfo CLI para {target_bin} ...")
+    archive = Path(archive)
+    if not archive.is_file():
+        raise InstallerError(f"Arquivo do MediaInfo não encontrado: {archive}")
+    extract_mediainfo_zip(archive, target_bin)
+    exe = target_bin / MEDIAINFO_EXE
+    if os.name == "nt":
+        try:
+            proc = subprocess.run([str(exe), "--Version"], capture_output=True,
+                                  text=True, encoding="utf-8", errors="replace", timeout=60)
+            output = ((proc.stdout or "") + (proc.stderr or "")).lower()
+            if proc.returncode != 0 or "command line" not in output:
+                raise InstallerError("O MediaInfo CLI baixado não executou corretamente.")
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise InstallerError(f"Falha ao executar o MediaInfo CLI instalado: {exc}") from exc
     return target_bin
 
 
@@ -320,6 +394,11 @@ def check_environment(*, app_data: Path | None = None) -> tuple[bool, list[tuple
         if not path:
             critical_ok = False
 
+    mediainfo_exe = find_mediainfo(data)
+    results.append(("OK" if mediainfo_exe else "AVISO", "MediaInfo CLI",
+                    str(mediainfo_exe) if mediainfo_exe else
+                    "não encontrado (usa FFprobe no mesmo formato)"))
+
     venv_py = venv_python(ROOT / ".venv")
     venv_ok = venv_py.is_file()
     results.append(("OK" if venv_ok else "AVISO", ".venv",
@@ -380,6 +459,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="não baixa FFmpeg (falha se não estiver instalado)")
     parser.add_argument("--ffmpeg-zip", type=Path, default=None,
                         help="usa um ffmpeg-release-essentials.zip local em vez de baixar")
+    parser.add_argument("--no-mediainfo", action="store_true",
+                        help="não baixa o MediaInfo CLI (o relatório usa o FFprobe)")
+    parser.add_argument("--mediainfo-zip", type=Path, default=None,
+                        help="usa um MediaInfo_CLI_*_Windows_x64.zip local em vez de baixar")
     return parser.parse_args(argv)
 
 
@@ -412,7 +495,7 @@ def main(argv: list[str] | None = None) -> int:
             )
 
         # 2. FFmpeg
-        step(2, 7, "Verificando FFmpeg/FFprobe")
+        step(2, 8, "Verificando FFmpeg/FFprobe")
         tools = find_ffmpeg()
         if tools.get("ffmpeg") and tools.get("ffprobe"):
             info(f"FFmpeg já disponível: {tools['ffmpeg']}")
@@ -425,26 +508,38 @@ def main(argv: list[str] | None = None) -> int:
             target_bin = install_ffmpeg(archive=args.ffmpeg_zip)
             info(f"FFmpeg instalado em {target_bin} (o app encontra automaticamente).")
 
-        # 3. .venv + dependências
-        step(3, 7, "Preparando ambiente virtual e dependências")
+        # 3. MediaInfo CLI (opcional: garante o relatório idêntico ao programa)
+        step(3, 8, "Verificando MediaInfo CLI embutido")
+        mediainfo_exe = find_mediainfo()
+        if mediainfo_exe:
+            info(f"MediaInfo CLI já disponível: {mediainfo_exe}")
+        elif args.no_mediainfo:
+            info("MediaInfo CLI ignorado (--no-mediainfo); o relatório usará o FFprobe.")
+        else:
+            info("MediaInfo CLI não encontrado; instalando localmente...")
+            mi_bin = install_mediainfo(archive=args.mediainfo_zip)
+            info(f"MediaInfo CLI instalado em {mi_bin} (o app encontra automaticamente).")
+
+        # 4. .venv + dependências
+        step(4, 8, "Preparando ambiente virtual e dependências")
         venv_py = ensure_venv()
         install_requirements(venv_py)
 
-        # 4. Diagnóstico
-        step(4, 7, "Executando diagnóstico do ambiente")
+        # 5. Diagnóstico
+        step(5, 8, "Executando diagnóstico do ambiente")
         diag_code = run_script(venv_py, "diagnostico.py")
         if diag_code != 0:
             info("Aviso: diagnostico.py reportou pendências, veja acima.")
 
-        # 5. Testes
-        step(5, 7, "Executando testes automáticos")
+        # 6. Testes
+        step(6, 8, "Executando testes automáticos")
         if args.skip_tests:
             info("Testes ignorados (--skip-tests).")
         elif run_script(venv_py, "-m", "unittest", "discover", "-s", "tests", "-t", ".") != 0:
             raise InstallerError("Os testes automáticos falharam; instalação interrompida.")
 
-        # 6. Executável
-        step(6, 7, "Gerando executável")
+        # 7. Executável
+        step(7, 8, "Gerando executável")
         exe = ROOT / EXE_RELATIVE
         if args.skip_build:
             info("Build ignorado (--skip-build).")
@@ -453,8 +548,8 @@ def main(argv: list[str] | None = None) -> int:
             exe = build_executable(venv_py)
             info(f"Executável pronto: {exe}")
 
-        # 7. Atalhos
-        step(7, 7, "Criando atalhos")
+        # 8. Atalhos
+        step(8, 8, "Criando atalhos")
         if args.no_shortcuts:
             info("Atalhos ignorados (--no-shortcuts).")
         elif exe is not None:

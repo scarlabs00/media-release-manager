@@ -4,7 +4,8 @@ Fluxo (não usa nenhum .bat):
   1. Roda os testes automáticos (opcional: --skip-tests)
   2. Gera o ícone e o executável com PyInstaller (MediaReleaseManager.spec)
   3. Baixa/extrai FFmpeg e FFprobe para build/ffmpeg/bin
-  4. Compila installer/MediaReleaseManager.iss com o Inno Setup (ISCC)
+  4. Baixa/extrai o MediaInfo CLI para build/mediainfo/bin
+  5. Compila installer/MediaReleaseManager.iss com o Inno Setup (ISCC)
 
 Uso no Windows (ou CI):
     python tools\\build_installer.py
@@ -38,9 +39,12 @@ DIST_APP = ROOT / "dist" / "MediaReleaseManager"
 DIST_INSTALLER = ROOT / "dist" / "installer"
 FFMPEG_STAGE = ROOT / "build" / "ffmpeg" / "bin"
 FFMPEG_CACHE = ROOT / "build" / "cache" / "ffmpeg-release-essentials.zip"
+MEDIAINFO_STAGE = ROOT / "build" / "mediainfo" / "bin"
+MEDIAINFO_CACHE = ROOT / "build" / "cache" / "mediainfo-cli.zip"
 EXE_NAME = "MediaReleaseManager.exe"
 SETUP_BASENAME = f"{APP_NAME}-Setup"
 FFMPEG_TOOLS = ("ffmpeg.exe", "ffprobe.exe")
+MEDIAINFO_TOOLS = (legacy_installer.MEDIAINFO_EXE,)
 
 
 class BuildError(RuntimeError):
@@ -111,6 +115,27 @@ def stage_ffmpeg(dest_bin: Path | None = None, *, archive: Path | None = None,
     return dest
 
 
+def stage_mediainfo(dest_bin: Path | None = None, *, archive: Path | None = None,
+                    url: str | None = None, cache: Path | None = None) -> Path:
+    """Baixa (ou usa zip local) e extrai o MediaInfo CLI para `dest_bin`."""
+    dest = Path(dest_bin or MEDIAINFO_STAGE)
+    if archive is None:
+        cache_path = Path(cache or MEDIAINFO_CACHE)
+        source_url = url or legacy_installer.MEDIAINFO_URL
+        if cache_path.is_file():
+            info(f"Usando cache do MediaInfo CLI: {cache_path}")
+            archive = cache_path
+        else:
+            info(f"Baixando MediaInfo CLI de {source_url} ...")
+            archive = legacy_installer.download_file(source_url, cache_path)
+    info(f"Extraindo MediaInfo CLI para {dest} ...")
+    legacy_installer.extract_mediainfo_zip(Path(archive), dest)
+    for tool in MEDIAINFO_TOOLS:
+        if not (dest / tool).is_file():
+            raise BuildError(f"MediaInfo incompleto: {dest / tool} não encontrado.")
+    return dest
+
+
 def _iscc_search_paths() -> list[Path]:
     candidates: list[Path] = []
     for env_name in ("ISCC_PATH", "ISCC"):
@@ -154,6 +179,7 @@ def _iss_relative(path: Path, base: Path | None = None) -> str:
 def iscc_command(iscc: Path | str, *, version: str,
                  source_dir: Path = DIST_APP,
                  ffmpeg_dir: Path = FFMPEG_STAGE,
+                 mediainfo_dir: Path = MEDIAINFO_STAGE,
                  output_dir: Path = DIST_INSTALLER,
                  iss: Path = ISS_PATH) -> list[str]:
     """Monta a linha de comando do ISCC com as definições do build."""
@@ -163,6 +189,7 @@ def iscc_command(iscc: Path | str, *, version: str,
         f"/DMyAppVersion={version}",
         f"/DSourceDir={_iss_relative(source_dir, base)}",
         f"/DFfmpegDir={_iss_relative(ffmpeg_dir, base)}",
+        f"/DMediainfoDir={_iss_relative(mediainfo_dir, base)}",
         f"/DOutputDir={_iss_relative(output_dir, base)}",
         str(iss),
     ]
@@ -171,12 +198,14 @@ def iscc_command(iscc: Path | str, *, version: str,
 def compile_installer(*, iscc: Path | str, version: str,
                       source_dir: Path = DIST_APP,
                       ffmpeg_dir: Path = FFMPEG_STAGE,
+                      mediainfo_dir: Path = MEDIAINFO_STAGE,
                       output_dir: Path = DIST_INSTALLER,
                       iss: Path = ISS_PATH) -> Path:
     """Executa o ISCC e devolve o caminho do Setup .exe gerado."""
     output_dir.mkdir(parents=True, exist_ok=True)
     cmd = iscc_command(iscc, version=version, source_dir=source_dir,
-                       ffmpeg_dir=ffmpeg_dir, output_dir=output_dir, iss=iss)
+                       ffmpeg_dir=ffmpeg_dir, mediainfo_dir=mediainfo_dir,
+                       output_dir=output_dir, iss=iss)
     info("Compilando instalador com Inno Setup...")
     proc = subprocess.run(cmd, cwd=str(ROOT))
     setup = output_dir / f"{SETUP_BASENAME}-{version}.exe"
@@ -187,13 +216,16 @@ def compile_installer(*, iscc: Path | str, version: str,
 
 def build_installer(*, version: str | None = None, skip_tests: bool = False,
                     skip_pyinstaller: bool = False, skip_ffmpeg: bool = False,
-                    ffmpeg_zip: Path | None = None, iscc: Path | str | None = None,
+                    skip_mediainfo: bool = False,
+                    ffmpeg_zip: Path | None = None,
+                    mediainfo_zip: Path | None = None,
+                    iscc: Path | str | None = None,
                     python_exe: Path | str | None = None,
                     prepare_only: bool = False) -> Path | None:
     """Executa o pipeline completo de build do instalador."""
     version = version or app_version()
     py = Path(python_exe or sys.executable)
-    total = 4
+    total = 5
     print("=" * 62)
     print(f" {APP_TITLE} {version} — build do instalador")
     print("=" * 62)
@@ -223,7 +255,18 @@ def build_installer(*, version: str | None = None, skip_tests: bool = False,
     else:
         stage_ffmpeg(FFMPEG_STAGE, archive=ffmpeg_zip)
 
-    step(4, total, "Compilando instalador (Inno Setup)")
+    step(4, total, "Preparando MediaInfo CLI embutido")
+    if skip_mediainfo:
+        missing = [t for t in MEDIAINFO_TOOLS if not (MEDIAINFO_STAGE / t).is_file()]
+        if missing:
+            raise BuildError(
+                f"MediaInfo CLI não preparado em {MEDIAINFO_STAGE}: falta {', '.join(missing)}."
+            )
+        info(f"Reutilizando MediaInfo CLI de {MEDIAINFO_STAGE}.")
+    else:
+        stage_mediainfo(MEDIAINFO_STAGE, archive=mediainfo_zip)
+
+    step(5, total, "Compilando instalador (Inno Setup)")
     if prepare_only:
         info("--prepare-only: instalador não será compilado.")
         return None
@@ -235,7 +278,9 @@ def build_installer(*, version: str | None = None, skip_tests: bool = False,
             "  workflow .github/workflows/build-installer.yml no GitHub Actions.\n"
             "  Também é possível passar o caminho com --iscc \"C:\\Program Files (x86)\\Inno Setup 6\\ISCC.exe\"."
         )
-    setup = compile_installer(iscc=resolved_iscc, version=version)
+    setup = compile_installer(iscc=resolved_iscc, version=version,
+                              source_dir=DIST_APP, ffmpeg_dir=FFMPEG_STAGE,
+                              mediainfo_dir=MEDIAINFO_STAGE)
     print("\n" + "=" * 62)
     print(f" Instalador gerado com sucesso: {setup}")
     print("=" * 62)
@@ -252,6 +297,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="reutiliza build/ffmpeg/bin já preparado")
     parser.add_argument("--ffmpeg-zip", type=Path, default=None,
                         help="usa um ffmpeg-release-essentials.zip local")
+    parser.add_argument("--skip-mediainfo", action="store_true",
+                        help="reutiliza build/mediainfo/bin já preparado")
+    parser.add_argument("--mediainfo-zip", type=Path, default=None,
+                        help="usa um MediaInfo_CLI_*_Windows_x64.zip local")
     parser.add_argument("--iscc", default=None, help="caminho do ISCC.exe do Inno Setup")
     parser.add_argument("--prepare-only", action="store_true",
                         help="prepara dist/ e FFmpeg sem compilar o instalador")

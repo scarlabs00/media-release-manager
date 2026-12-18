@@ -27,7 +27,7 @@ jobs:
       - name: Instalar Inno Setup
         run: choco install innosetup -y --no-progress
 
-      - name: Buildar executável + FFmpeg + instalador
+      - name: Buildar executável + FFmpeg + MediaInfo + instalador
         run: python tools/build_installer.py
 
       - name: Publicar artefato

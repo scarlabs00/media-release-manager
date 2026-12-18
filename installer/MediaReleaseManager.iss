@@ -17,6 +17,9 @@
 #ifndef FfmpegDir
   #define FfmpegDir "..\build\ffmpeg\bin"
 #endif
+#ifndef MediainfoDir
+  #define MediainfoDir "..\build\mediainfo\bin"
+#endif
 #ifndef OutputDir
   #define OutputDir "..\dist\installer"
 #endif
@@ -77,6 +80,10 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#FfmpegDir}\ffmpeg.exe"; DestDir: "{app}\ffmpeg\bin"; Flags: ignoreversion
 Source: "{#FfmpegDir}\ffprobe.exe"; DestDir: "{app}\ffmpeg\bin"; Flags: ignoreversion
+Source: "{#MediainfoDir}\MediaInfo.exe"; DestDir: "{app}\mediainfo\bin"; Flags: ignoreversion
+Source: "{#MediainfoDir}\LIBCURL.DLL"; DestDir: "{app}\mediainfo\bin"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "{#MediainfoDir}\LICENSE"; DestDir: "{app}\mediainfo"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "{#MediainfoDir}\License.html"; DestDir: "{app}\mediainfo"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -92,4 +99,5 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChang
 ; Apenas artefatos do próprio aplicativo. Os dados do usuário
 ; (%APPDATA%\MediaReleaseManager: configurações, histórico e logs) são preservados.
 Type: filesandordirs; Name: "{app}\ffmpeg"
+Type: filesandordirs; Name: "{app}\mediainfo"
 Type: dirifempty; Name: "{app}"

@@ -15,7 +15,7 @@ Repositório: https://github.com/scarlabs00/media-release-manager
 
 - Windows 10/11 (x64).
 - Nenhuma instalação adicional para o usuário final: o instalador já inclui o
-  executável, o FFmpeg/FFprobe e o desinstalador.
+  executável, o FFmpeg/FFprobe, o MediaInfo CLI e o desinstalador.
 
 ## Instalação para usuários (recomendada)
 
@@ -27,6 +27,8 @@ execute-o. Não é preciso Python, FFmpeg, `.bat` nem administrador:
   (ou para todos os usuários, se escolhido no assistente).
 - FFmpeg e FFprobe embutidos em `<instalação>\ffmpeg\bin` — o app encontra
   automaticamente.
+- MediaInfo CLI embutido em `<instalação>\mediainfo\bin` — o relatório de MediaInfo
+  sai idêntico ao do programa MediaInfo (se ausente, o FFprobe gera os mesmos campos).
 - Atalhos no Menu Iniciar e, opcionalmente, na Área de Trabalho.
 - Desinstalador em **Configurações → Aplicativos → Aplicativos instalados**.
 - Atualizações mantêm o mesmo `AppId` e preservam os dados do usuário em
@@ -43,7 +45,8 @@ python tools\build_installer.py
 ```
 
 O script roda os testes, gera o executável com PyInstaller (`MediaReleaseManager.spec`),
-baixa/extrai o FFmpeg para `build\ffmpeg\bin`, compila
+baixa/extrai o FFmpeg para `build\ffmpeg\bin` e o MediaInfo CLI para
+`build\mediainfo\bin`, compila
 `installer\MediaReleaseManager.iss` e grava o resultado em:
 
 ```
@@ -86,12 +89,15 @@ desenvolvimento; o usuário final não precisa dele):
 3. **FFmpeg/FFprobe**: usa o do PATH ou baixa `ffmpeg-release-essentials.zip` e extrai
    para `%APPDATA%\MediaReleaseManager\ffmpeg\bin` — o app encontra esse caminho
    automaticamente (`core/media_probe.tool_path`).
-4. **`.venv` + dependências**: reaproveita o `.venv` funcional ou recria, atualiza o pip
+4. **MediaInfo CLI**: usa o do PATH ou baixa o pacote oficial `MediaInfo_CLI_*_Windows_x64.zip`
+   e extrai para `%APPDATA%\MediaReleaseManager\mediainfo\bin` (opcional; o relatório
+   usa o FFprobe no mesmo formato se ausente).
+5. **`.venv` + dependências**: reaproveita o `.venv` funcional ou recria, atualiza o pip
    e instala `requirements.txt`.
-5. **Diagnóstico e testes**: roda `diagnostico.py` e os 141 testes automáticos.
-6. **Executável**: gera `dist\MediaReleaseManager\MediaReleaseManager.exe` com
+6. **Diagnóstico e testes**: roda `diagnostico.py` e os testes automáticos.
+7. **Executável**: gera `dist\MediaReleaseManager\MediaReleaseManager.exe` com
    PyInstaller.
-7. **Atalhos**: cria atalhos na Área de Trabalho e no Menu Iniciar
+8. **Atalhos**: cria atalhos na Área de Trabalho e no Menu Iniciar
    (`Media Release Manager`).
 
 Opções úteis:
@@ -103,6 +109,8 @@ instalar.bat --no-shortcuts          não cria atalhos
 instalar.bat --skip-tests            pula os testes automáticos
 instalar.bat --no-ffmpeg             não baixa FFmpeg (falha se não existir)
 instalar.bat --ffmpeg-zip C:\x.zip   usa um zip local do FFmpeg (offline)
+instalar.bat --no-mediainfo          não baixa o MediaInfo CLI (relatório via FFprobe)
+instalar.bat --mediainfo-zip C:\m.zip usa um zip local do MediaInfo CLI (offline)
 ```
 
 O script só pausa a janela ao final (ou em caso de erro); em automação use
@@ -348,8 +356,9 @@ Detalhes do spec:
   instalado no ambiente de build (opcional);
 - dados do usuário (histórico, configurações, logs) continuam em
   `%APPDATA%\MediaReleaseManager`;
-- FFmpeg/FFprobe não são embutidos: continuam sendo detectados no PATH ou configurados
-  na página Configurações.
+- FFmpeg/FFprobe não são embutidos no executável: ficam em `<instalação>\ffmpeg\bin`
+  (instalador) ou em `%APPDATA%\MediaReleaseManager\ffmpeg\bin`, além do PATH e das
+  Configurações. O MediaInfo CLI segue o mesmo esquema em `mediainfo\bin`.
 
 ## Segurança
 

@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -368,6 +369,23 @@ class TestMediaInfoCliFormatter(unittest.TestCase):
 
     def test_cli_check_disabled_value(self):
         self.assertIsNone(find_mediainfo_cli("ffprobe"))
+
+    def test_mediainfo_cli_embutido_ao_lado_do_executavel(self):
+        import core.mediainfo as module
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bin_dir = root / "mediainfo" / "bin"
+            bin_dir.mkdir(parents=True)
+            exe = bin_dir / "MediaInfo.exe"
+            exe.write_bytes(b"fake")
+            with mock.patch.object(module.sys, "frozen", True, create=True), \
+                 mock.patch.object(module.sys, "executable",
+                                   str(root / "MediaReleaseManager.exe")), \
+                 mock.patch.object(module.shutil, "which", return_value=None), \
+                 mock.patch.object(module, "_cli_check", lambda p: True):
+                found = find_mediainfo_cli("auto")
+            self.assertEqual(found, str(exe))
 
     def test_mkv_doctype_version(self):
         with tempfile.TemporaryDirectory() as tmp:

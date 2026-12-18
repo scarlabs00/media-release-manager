@@ -111,6 +111,65 @@ class TestFFmpegInstalacao(unittest.TestCase):
             self.assertFalse(dest.with_suffix(".zip.part").exists())
 
 
+class TestMediaInfoInstalacao(unittest.TestCase):
+    def _make_zip(self, path: Path) -> Path:
+        with zipfile.ZipFile(path, "w") as zf:
+            zf.writestr("MediaInfo.exe", b"fake-mediainfo-cli")
+            zf.writestr("LIBCURL.DLL", b"fake-libcurl")
+            zf.writestr("LICENSE", b"bsd-2-clause")
+            zf.writestr("Contrib/CLI_Help.doc", b"help")
+        return path
+
+    def test_extrai_mediainfo_e_dependencias(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = self._make_zip(root / "mediainfo.zip")
+            target = root / "mediainfo" / "bin"
+            instalar.extract_mediainfo_zip(archive, target)
+            self.assertEqual((target / "MediaInfo.exe").read_bytes(), b"fake-mediainfo-cli")
+            self.assertEqual((target / "LIBCURL.DLL").read_bytes(), b"fake-libcurl")
+            self.assertEqual((target / "LICENSE").read_bytes(), b"bsd-2-clause")
+            self.assertFalse((target / "Contrib").exists())
+
+    def test_zip_sem_mediainfo_falha(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "vazio.zip"
+            with zipfile.ZipFile(archive, "w") as zf:
+                zf.writestr("Outro.exe", b"x")
+            with self.assertRaises(instalar.InstallerError):
+                instalar.extract_mediainfo_zip(archive, Path(tmp) / "bin")
+
+    def test_install_mediainfo_usa_zip_local(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = self._make_zip(root / "mediainfo.zip")
+            with mock.patch.object(instalar.os, "name", "posix"):
+                target = instalar.install_mediainfo(root / "appdata", archive=archive)
+            self.assertEqual(target, root / "appdata" / "mediainfo" / "bin")
+            self.assertTrue((target / "MediaInfo.exe").is_file())
+
+    def test_arquivo_ausente_falha(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(instalar.InstallerError):
+                instalar.install_mediainfo(Path(tmp) / "appdata",
+                                           archive=Path(tmp) / "nao-existe.zip")
+
+    def test_find_mediainfo_encontra_instalacao_local(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app_data = Path(tmp)
+            bin_dir = app_data / "mediainfo" / "bin"
+            bin_dir.mkdir(parents=True)
+            (bin_dir / instalar.MEDIAINFO_EXE).write_bytes(b"")
+            with mock.patch.object(instalar.shutil, "which", return_value=None):
+                found = instalar.find_mediainfo(app_data)
+            self.assertEqual(found, bin_dir / instalar.MEDIAINFO_EXE)
+
+    def test_find_mediainfo_usa_path(self):
+        with mock.patch.object(instalar.shutil, "which",
+                               return_value="/usr/bin/mediainfo"):
+            self.assertEqual(instalar.find_mediainfo(Path("/tmp/x")), Path("/usr/bin/mediainfo"))
+
+
 class TestVenvEShortcuts(unittest.TestCase):
     def test_venv_python_por_so(self):
         venv = Path("/tmp/qualquer/.venv")

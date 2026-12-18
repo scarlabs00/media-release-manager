@@ -41,10 +41,18 @@ class TestInnoSetupScript(unittest.TestCase):
         self.assertIn("MediaReleaseManager.exe", self.iss)
         self.assertNotIn(".bat", self.iss)
 
+    def test_iss_embute_mediainfo_cli(self):
+        self.assertIn("MediaInfo.exe", self.iss)
+        self.assertIn("{app}\\mediainfo\\bin", self.iss)
+        self.assertIn("LIBCURL.DLL", self.iss)
+        self.assertIn("#ifndef MediainfoDir", self.iss)
+        self.assertIn('Name: "{app}\\mediainfo"', self.iss)
+
     def test_iss_usa_variaveis_sobrescreviveis_pelo_build(self):
         self.assertIn("#ifndef MyAppVersion", self.iss)
         self.assertIn("#ifndef SourceDir", self.iss)
         self.assertIn("#ifndef FfmpegDir", self.iss)
+        self.assertIn("#ifndef MediainfoDir", self.iss)
         self.assertIn("#ifndef OutputDir", self.iss)
 
     def test_info_before_existe(self):
@@ -78,6 +86,24 @@ class TestBuildInstallerHelpers(unittest.TestCase):
             self.assertEqual((dest / "ffprobe.exe").read_bytes(), b"ffprobe")
             self.assertFalse((dest / "README.txt").exists())
 
+    def test_stage_mediainfo_extrai_do_zip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "mediainfo.zip"
+            with zipfile.ZipFile(archive, "w") as zf:
+                zf.writestr("MediaInfo.exe", b"mediainfo-cli")
+                zf.writestr("LIBCURL.DLL", b"libcurl")
+                zf.writestr("LICENSE", b"bsd")
+                zf.writestr("ReadMe.txt", b"x")
+            dest = root / "stage"
+            with mock.patch("builtins.print"):
+                result = build_installer.stage_mediainfo(dest, archive=archive)
+            self.assertEqual(result, dest)
+            self.assertEqual((dest / "MediaInfo.exe").read_bytes(), b"mediainfo-cli")
+            self.assertEqual((dest / "LIBCURL.DLL").read_bytes(), b"libcurl")
+            self.assertEqual((dest / "LICENSE").read_bytes(), b"bsd")
+            self.assertFalse((dest / "ReadMe.txt").exists())
+
     def test_find_iscc_explicito_e_ausente(self):
         with tempfile.TemporaryDirectory() as tmp:
             fake = Path(tmp) / "ISCC.exe"
@@ -94,12 +120,14 @@ class TestBuildInstallerHelpers(unittest.TestCase):
             "iscc", version="1.2.3",
             source_dir=Path("/tmp/proj/dist/MediaReleaseManager"),
             ffmpeg_dir=Path("/tmp/proj/build/ffmpeg/bin"),
+            mediainfo_dir=Path("/tmp/proj/build/mediainfo/bin"),
             output_dir=Path("/tmp/proj/dist/installer"),
         )
         self.assertEqual(cmd[0], "iscc")
         self.assertIn("/DMyAppVersion=1.2.3", cmd)
         self.assertTrue(any(a.startswith("/DSourceDir=") for a in cmd))
         self.assertTrue(any(a.startswith("/DFfmpegDir=") for a in cmd))
+        self.assertTrue(any(a.startswith("/DMediainfoDir=") for a in cmd))
         self.assertTrue(any(a.startswith("/DOutputDir=") for a in cmd))
         self.assertTrue(cmd[-1].endswith("MediaReleaseManager.iss"))
 
@@ -136,13 +164,17 @@ class TestBuildInstallerHelpers(unittest.TestCase):
             ff.mkdir()
             (ff / "ffmpeg.exe").write_bytes(b"")
             (ff / "ffprobe.exe").write_bytes(b"")
+            mi = root / "mediainfo" / "bin"
+            mi.mkdir(parents=True)
+            (mi / "MediaInfo.exe").write_bytes(b"")
             with mock.patch.object(build_installer, "DIST_APP", app), \
                  mock.patch.object(build_installer, "FFMPEG_STAGE", ff), \
+                 mock.patch.object(build_installer, "MEDIAINFO_STAGE", mi), \
                  mock.patch.object(build_installer, "compile_installer") as compile_mock, \
                  mock.patch("builtins.print"):
                 result = build_installer.build_installer(
                     version="1.0.0", skip_tests=True, skip_pyinstaller=True,
-                    skip_ffmpeg=True, prepare_only=True,
+                    skip_ffmpeg=True, skip_mediainfo=True, prepare_only=True,
                 )
             self.assertIsNone(result)
             compile_mock.assert_not_called()
