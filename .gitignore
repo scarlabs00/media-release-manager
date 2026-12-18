@@ -37,3 +37,6 @@ desktop.ini
 .idea/
 .vscode/
 *.swp
+
+# Rascunhos/ideias locais (nao versionar)
+ideia/
