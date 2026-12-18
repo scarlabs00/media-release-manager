@@ -170,9 +170,16 @@ def find_iscc(explicit: Path | str | None = None) -> Path | None:
 
 
 def _iss_relative(path: Path, base: Path | None = None) -> str:
-    """Caminho relativo à pasta do .iss (o Inno resolve Source relativo ao script)."""
+    """Caminho relativo à pasta do .iss (o Inno resolve Source relativo ao script).
+
+    Em caminhos de unidades diferentes (Windows), relpath lança ValueError;
+    nesse caso devolve o caminho absoluto (o Inno Setup aceita).
+    """
     start = Path(base) if base is not None else ISS_PATH.parent
-    rel = os.path.relpath(str(path), str(start))
+    try:
+        rel = os.path.relpath(str(path), str(start))
+    except ValueError:
+        rel = str(path)
     return rel.replace("/", "\\")
 
 

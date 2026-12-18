@@ -271,6 +271,9 @@ Página **Screenshots**, para séries (pasta da temporada) ou filmes (arquivo):
   sorteados (editáveis em `MM:SS` ou minutos, com **Sortear tempos**).
 - Evita telas pretas: mede o brilho do frame (`signalstats.YAVG`) e tenta outra
   posição próxima (até 5 tentativas); se ainda assim for escuro, salva com aviso.
+- As imagens saem na **resolução original do vídeo** (ex.: 1920×1080 num 1080p).
+  `screenshot_width` (padrão `0` = original) limita a largura só se você quiser
+  reduzir; nunca faz upscale.
 - Saída **sempre fora da pasta da mídia** — `ensure_outside_media()` recusa destino
   igual ou dentro da pasta da série/filme; nada é criado lá.
 - `screenshots_dir` relativo é resolvido a partir da pasta um nível acima da mídia

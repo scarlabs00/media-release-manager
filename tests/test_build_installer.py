@@ -131,6 +131,13 @@ class TestBuildInstallerHelpers(unittest.TestCase):
         self.assertTrue(any(a.startswith("/DOutputDir=") for a in cmd))
         self.assertTrue(cmd[-1].endswith("MediaReleaseManager.iss"))
 
+    def test_iss_relative_tolera_unidades_diferentes(self):
+        with mock.patch.object(build_installer.os.path, "relpath",
+                               side_effect=ValueError("different drives")):
+            value = build_installer._iss_relative(Path("D:/build/mediainfo/bin"),
+                                                  Path("C:/proj/installer"))
+        self.assertEqual(value, "D:\\build\\mediainfo\\bin")
+
     def test_compile_installer_executa_iscc_e_retorna_setup(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -149,6 +156,7 @@ class TestBuildInstallerHelpers(unittest.TestCase):
                     iscc="iscc", version="2.0.0",
                     source_dir=root / "dist",
                     ffmpeg_dir=root / "ffmpeg",
+                    mediainfo_dir=root / "mediainfo",
                     output_dir=out,
                     iss=root / "app.iss",
                 )

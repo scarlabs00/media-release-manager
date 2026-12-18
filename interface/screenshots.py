@@ -665,8 +665,8 @@ class ScreenshotsPage(ctk.CTkFrame):
             self.log("FFmpeg/FFprobe não encontrado.")
             messagebox.showwarning("FFmpeg não encontrado", str(exc))
             return
-        width = int(self.app.settings.get("screenshot_width", 1280) or 0)
-        quality = int(self.app.settings.get("screenshot_quality", 85) or 85)
+        width = int(self.app.settings.get("screenshot_width", 0) or 0)
+        quality = int(self.app.settings.get("screenshot_quality", 100) or 100)
         prefix = (name_prefix_for(movie=title) if movie
                   else name_prefix_for(series=title, season=season))
 

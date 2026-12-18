@@ -216,6 +216,24 @@ class TestGeneration(unittest.TestCase):
                 capture_output=True, text=True).stdout.strip().split(",")
             self.assertLessEqual(int(dims[0]), 120)
 
+    def test_default_width_keeps_video_resolution(self):
+        from core.screenshot_generator import _jpeg_quality, _video_filter
+
+        self.assertEqual(_jpeg_quality(100), 1)   # máxima qualidade, sem compressão extra
+        self.assertEqual(_jpeg_quality(1), 31)
+        self.assertEqual(_video_filter(0), "setsar=1")  # sem escala
+        self.assertIn("scale=", _video_filter(1280))
+        episodes = self._make_season(2)  # vídeos de teste: 160x120
+        out = self.shots / "native"
+        results = generate_screenshots(episodes, out, count=2, seed=4, name_prefix="N")
+        self.assertTrue(all(r.status == "ok" for r in results), [r.message for r in results])
+        for r in results:
+            dims = subprocess.run(
+                ["ffprobe", "-v", "error", "-select_streams", "v:0",
+                 "-show_entries", "stream=width,height", "-of", "csv=p=0", str(r.path)],
+                capture_output=True, text=True).stdout.strip().split(",")
+            self.assertEqual((int(dims[0]), int(dims[1])), (160, 120))
+
     def test_avoids_black_frames(self):
         # vídeo com 1a metade preta e 2a metade colorida
         mixed = self.base / "mixed.mkv"

@@ -179,16 +179,24 @@ def stratified_positions(count: int, duration: float, rng: random.Random,
 
 # ------------------------------------------------------------- execução
 def _jpeg_quality(quality: int) -> int:
-    """Converte 1-100 (maior = melhor) para escala q:v do FFmpeg (2-31, menor = melhor)."""
-    q = int(round(31 - (max(1, min(100, quality)) / 100.0) * 29))
-    return max(2, min(31, q))
+    """Converte 1-100 (maior = melhor) para escala q:v do FFmpeg (1-31, menor = melhor).
+
+    100 vira q:v 1 (qualidade máxima, sem compressão extra); 1 vira q:v 31.
+    """
+    q = int(round(31 - (max(1, min(100, quality)) / 100.0) * 30))
+    return max(1, min(31, q))
 
 
-def _video_filter(width: int) -> str | None:
+def _video_filter(width: int) -> str:
+    """Filtro de escala: sem largura máxima, mantém a resolução real do vídeo.
+
+    `setsar=1` evita que o FFmpeg redimensione frames anamórficos (SAR != 1)
+    para quadrado: a captura fica 1:1 com a resolução codificada do vídeo.
+    """
     if width and width > 0:
         # nunca faz upscale
-        return f"scale='min({int(width)},iw)':-2"
-    return None
+        return f"scale='min({int(width)},iw)':-2,setsar=1"
+    return "setsar=1"
 
 
 def _extract_frame(src: Path, timestamp: float, dest: Path, *, ffmpeg: str,
@@ -232,8 +240,8 @@ def generate_screenshots(
     output_dir: Path,
     *,
     count: int = 6,
-    quality: int = 85,
-    width: int = 1280,
+    quality: int = 100,
+    width: int = 0,
     ffmpeg: str = "ffmpeg",
     ffprobe: str = "ffprobe",
     name_prefix: str = "shot",
@@ -250,6 +258,8 @@ def generate_screenshots(
 ) -> list[ScreenshotResult]:
     """Gera imagens distribuídas entre os arquivos em `files`.
 
+    - `width`: largura máxima em pixels; 0 (padrão) mantém a resolução original
+      do vídeo (nunca faz upscale).
     - `range_start`/`range_end`: fração (0..1) do vídeo para sortear posições
       (padrão 10%–90%).
     - `shot_plan`: plano explícito `[(arquivo, tempo_em_segundos_ou_None)]`.
