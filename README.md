@@ -237,10 +237,20 @@ processamento e mostra quais episódios não atendem, registrando no histórico 
 
 ### MediaInfo
 
-Página **MediaInfo**: gera o relatório no estilo `MediaInfo` (blocos Geral / Vídeo /
-Áudio / Texto / Imagem) usando o FFprobe — do filme (arquivo) ou de todos os
-episódios da temporada. Permite copiar o texto ou salvar `.txt`, com progresso e
-cancelamento. Nada é gravado na pasta da mídia.
+Página **MediaInfo**: gera o relatório no mesmo formato do programa MediaInfo
+(blocos Geral / Vídeo / Áudio / Texto / Imagem), com os dados reais de cada faixa —
+do filme (arquivo) ou de todos os episódios da temporada. Permite copiar o texto ou
+salvar `.txt`, com progresso e cancelamento. Nada é gravado na pasta da mídia.
+
+- **MediaInfo CLI** (`mediainfo --Output=JSON --Language=raw`): quando instalado
+  (caminho em `mediainfo_path`, no PATH ou em `%APPDATA%\MediaReleaseManager\mediainfo\bin`),
+  usa os dados do próprio MediaInfo e monta o texto no padrão pt-BR — relatório
+  idêntico ao copiado do programa (inclui `Versão do Formato`, `CABAC / Ref Frames`,
+  `Bits/(Pixels*Quadros)`, `Tamanho do Fluxo`, `Normalização de diálogo`, etc.).
+- **FFprobe** (fallback automático sem o MediaInfo CLI): lê os pacotes uma vez para
+  obter tamanho/taxa de bits reais de cada faixa e o fim efetivo da legenda (duração
+  real do último evento), a versão do Matroska (cabeçalho EBML) e o SPS/PPS do H.264
+  (CABAC/ref frames). Use `mediainfo_path = "ffprobe"` para forçar o FFprobe.
 
 ### Screenshots
 
@@ -310,7 +320,7 @@ Campos editáveis (`config/defaults.json` / `interface/settings.py`):
 - `naming_template`, `folder_template`, `release_tags`
 - `screenshot_count`, `screenshot_quality`, `screenshot_width`
 - `torrent_private`, `tracker_url`, `piece_length`
-- `ffmpeg_path`, `ffprobe_path` (com **Testar FFmpeg/FFprobe**)
+- `ffmpeg_path`, `ffprobe_path`, `mediainfo_path` (CLI opcional; `auto` detecta) — com **Testar FFmpeg/FFprobe**
 - `min_episode_bytes`, `dual_audio_tracks`
 
 A seção de nomenclatura traz presets (P2P, com espaços/traço, `NxNN`, com

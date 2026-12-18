@@ -26,6 +26,7 @@ FIELDS = [
     ("piece_length", "Piece length (bytes)", "int"),
     ("ffmpeg_path", "Executável FFmpeg", "file"),
     ("ffprobe_path", "Executável FFprobe", "file"),
+    ("mediainfo_path", "Executável MediaInfo CLI (opcional; 'auto' detecta)", "file"),
     ("min_episode_bytes", "Tamanho mínimo de episódio (bytes; 0 = sem filtro)", "int"),
     ("dual_audio_tracks", "Idiomas de áudio exigidos quando DUAL", "int"),
 ]
@@ -171,10 +172,11 @@ class SettingsPage(ctk.CTkFrame):
                 self.vars["ffprobe_path"].set(str(probe))
 
     def _test_tools(self) -> None:
-        """Testa se FFmpeg/FFprobe configurados respondem."""
+        """Testa se FFmpeg/FFprobe (e o MediaInfo CLI, se houver) respondem."""
         import subprocess
 
         from core.media_probe import missing_tool_message, tool_path
+        from core.mediainfo import find_mediainfo_cli
         results: list[str] = []
         ok_all = True
         for label, key in (("FFmpeg", "ffmpeg_path"), ("FFprobe", "ffprobe_path")):
@@ -193,6 +195,13 @@ class SettingsPage(ctk.CTkFrame):
             except (OSError, subprocess.SubprocessError) as exc:
                 ok_all = False
                 results.append(f"{label}: erro ao executar — {exc}")
+        mi_value = str(self.vars["mediainfo_path"].get()).strip() or "mediainfo"
+        mi_exe = find_mediainfo_cli(mi_value)
+        if mi_exe:
+            results.append(f"MediaInfo CLI: OK — {mi_exe} (relatório idêntico ao MediaInfo)")
+        else:
+            results.append("MediaInfo CLI: não encontrado — o relatório será gerado pelo "
+                           "FFprobe no mesmo formato do MediaInfo.")
         if ok_all:
             messagebox.showinfo("FFmpeg", "\n".join(results))
         else:

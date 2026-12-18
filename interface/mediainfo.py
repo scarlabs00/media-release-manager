@@ -8,7 +8,7 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 
 from core.media_probe import ensure_tool
-from core.mediainfo import build_mediainfo_many, discover_media
+from core.mediainfo import build_mediainfo_many, discover_media, find_mediainfo_cli
 from interface.widgets import ACCENT, BG, BG_CARD, FG, FG_MUTED, LogBox
 from utils.helpers import VIDEO_EXTENSIONS
 
@@ -32,9 +32,11 @@ class MediaInfoPage(ctk.CTkFrame):
                      text_color=FG).grid(row=0, column=0, sticky="w")
         ctk.CTkLabel(
             header,
-            text="Gera o MediaInfo (Geral / Vídeo / Áudio / Texto / Imagem) do filme "
-                 "(arquivo único) ou de todos os episódios da temporada (série), "
-                 "usando o FFprobe. Nada é gravado na pasta da mídia.",
+            text="Gera o relatório no mesmo formato do MediaInfo (Geral / Vídeo / "
+                 "Áudio / Texto / Imagem) do filme (arquivo único) ou de todos os "
+                 "episódios da temporada. Usa o MediaInfo CLI quando instalado "
+                 "(relatório idêntico ao programa) e, se não houver, o FFprobe com "
+                 "os mesmos campos e dados reais. Nada é gravado na pasta da mídia.",
             text_color=FG_MUTED, justify="left", wraplength=900,
         ).grid(row=1, column=0, pady=(4, 0), sticky="w")
 
@@ -203,6 +205,8 @@ class MediaInfoPage(ctk.CTkFrame):
             return
 
         ffprobe = str(self.app.settings.get("ffprobe_path") or "ffprobe")
+        ffmpeg = str(self.app.settings.get("ffmpeg_path") or "ffmpeg")
+        mediainfo_exe = str(self.app.settings.get("mediainfo_path") or "mediainfo")
         try:
             ensure_tool(ffprobe, "FFprobe")
         except RuntimeError as exc:
@@ -219,12 +223,21 @@ class MediaInfoPage(ctk.CTkFrame):
         def on_progress(done: int, total: int, current: Path) -> None:
             self.after(0, lambda d=done, t=total, c=current: self._ui_progress(d, t, c))
 
-        def work() -> str:
-            return build_mediainfo_many(files, ffprobe=ffprobe,
+        def work() -> tuple[str, str]:
+            cli = find_mediainfo_cli(mediainfo_exe)
+            if cli:
+                note = f"MediaInfo CLI: {cli} (relatório idêntico ao programa MediaInfo)."
+            else:
+                note = ("MediaInfo CLI não encontrado — usando FFprobe no mesmo "
+                        "formato (dados reais de cada faixa).")
+            text = build_mediainfo_many(files, ffprobe=ffprobe,
+                                        mediainfo_exe=mediainfo_exe, ffmpeg=ffmpeg,
                                         on_progress=on_progress, cancel=self._cancel)
+            return text, note
 
-        def done(text: str) -> None:
+        def done(text: str, note: str) -> None:
             self.generate_btn.configure(state="normal")
+            self.log(note)
             self._set_output(text)
             summary = (f"MediaInfo gerado: {len(files)} arquivo(s), "
                        f"{len(text.splitlines())} linha(s).")
@@ -246,11 +259,11 @@ class MediaInfoPage(ctk.CTkFrame):
 
         def target() -> None:
             try:
-                text = work()
+                text, note = work()
             except Exception as exc:  # noqa: BLE001
                 self.after(0, lambda e=exc: on_error(e))
                 return
-            self.after(0, lambda t=text: done(t))
+            self.after(0, lambda t=text, n=note: done(t, n))
 
         self._worker = threading.Thread(target=target, daemon=True)
         self._worker.start()

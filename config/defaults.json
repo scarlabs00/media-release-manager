@@ -17,6 +17,7 @@
   "piece_length": 4194304,
   "ffmpeg_path": "ffmpeg",
   "ffprobe_path": "ffprobe",
+  "mediainfo_path": "mediainfo",
   "min_episode_bytes": 10485760,
   "dual_audio_tracks": 2
 }
