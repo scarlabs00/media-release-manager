@@ -143,7 +143,11 @@ class TestMediaInfoInstalacao(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             archive = self._make_zip(root / "mediainfo.zip")
-            with mock.patch.object(instalar.os, "name", "posix"):
+            with mock.patch.object(
+                instalar.subprocess, "run",
+                return_value=SimpleNamespace(returncode=0,
+                                             stdout="MediaInfo Command line", stderr=""),
+            ):
                 target = instalar.install_mediainfo(root / "appdata", archive=archive)
             self.assertEqual(target, root / "appdata" / "mediainfo" / "bin")
             self.assertTrue((target / "MediaInfo.exe").is_file())

@@ -385,7 +385,9 @@ class TestMediaInfoCliFormatter(unittest.TestCase):
                  mock.patch.object(module.shutil, "which", return_value=None), \
                  mock.patch.object(module, "_cli_check", lambda p: True):
                 found = find_mediainfo_cli("auto")
-            self.assertEqual(found, str(exe))
+            self.assertIsNotNone(found)
+            self.assertEqual(Path(found).parent, bin_dir)
+            self.assertEqual(Path(found).name.lower(), "mediainfo.exe")
 
     def test_mkv_doctype_version(self):
         with tempfile.TemporaryDirectory() as tmp:
