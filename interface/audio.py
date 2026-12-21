@@ -17,7 +17,7 @@ from core.media_probe import (
     summarize_dual,
 )
 from core.scanner import scan_folder
-from interface.widgets import ACCENT, BG, BG_CARD, FG, FG_MUTED, DataTable, LogBox
+from interface.widgets import ACCENT, BG, BG_CARD, FG, FG_MUTED, DataTable, LogBox, UiQueue
 from utils.helpers import VIDEO_EXTENSIONS, human_duration, human_size
 
 STATUS_LABEL = {"ok": "OK", "warn": "Atenção", "unconfirmed": "Não confirmado", "error": "Falha"}
@@ -33,6 +33,7 @@ class AudioPage(ctk.CTkFrame):
         self._dual: dict[str, DualCheckResult] = {}
         self._cancel = threading.Event()
         self._worker: threading.Thread | None = None
+        self._ui = UiQueue(self)
         self._dual_detected = False
 
         self.grid_columnconfigure(0, weight=1)
@@ -219,7 +220,7 @@ class AudioPage(ctk.CTkFrame):
         self.table.clear()
 
         def on_progress(done: int, total: int, info: MediaInfo) -> None:
-            self.after(0, lambda: self._ui_progress(done, total, info))
+            self._ui.post(self._ui_progress, done, total, info)
 
         def work() -> list[MediaInfo]:
             results: list[MediaInfo] = []
@@ -248,9 +249,9 @@ class AudioPage(ctk.CTkFrame):
         try:
             results = work()
         except Exception as exc:  # noqa: BLE001
-            self.after(0, lambda e=exc: on_error(e))
+            self._ui.post(on_error, exc)
             return
-        self.after(0, lambda r=results: done(r))
+        self._ui.post(done, results)
 
     def _finish(self, infos: list[MediaInfo], required: int) -> None:
         self.analyze_btn.configure(state="normal")

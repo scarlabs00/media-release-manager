@@ -33,11 +33,15 @@ SHOT_END = 0.90     # 90% (evita abertura/créditos finais)
 ANALYSIS_WINDOW = 0.75  # segundos para cada lado do horário sorteado
 ANALYSIS_MAX_WIDTH = 640  # largura usada só na análise (extração mantém a real)
 SCENE_CUT_THRESHOLD = 0.30  # score de cena acima disso = corte/transição
+INTERLACE_SAMPLE_SECONDS = 5.0
 _RE_YAVG = re.compile(r"signalstats\.YAVG=([\d.]+)")
 _RE_FRAME = re.compile(
     r"^\s*frame:\s*\d+\s+pts:\s*-?\d+\s+pts_time:\s*(-?[\d.]+)")
 _RE_METRIC = re.compile(
     r"^lavfi\.(blur|scene_score|signalstats\.YAVG)=(-?[\d.]+)")
+_RE_IDET_MULTI = re.compile(
+    r"Multi frame detection:\s*TFF:\s*(\d+)\s+BFF:\s*(\d+)\s+"
+    r"Progressive:\s*(\d+)\s+Undetermined:\s*(\d+)")
 
 ProgressFn = Callable[[int, int, str], None]
 
@@ -218,10 +222,11 @@ def _video_filter(width: int) -> str:
 
 
 def _extract_frame(src: Path, timestamp: float, dest: Path, *, ffmpeg: str,
-                   quality: int, width: int) -> tuple[bool, str]:
+                   quality: int, width: int,
+                   deinterlace: bool = False) -> tuple[bool, str]:
     cmd = [ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
            "-ss", f"{timestamp:.3f}", "-i", str(src), "-frames:v", "1"]
-    vf = _video_filter(width)
+    vf = ("yadif," if deinterlace else "") + _video_filter(width)
     if vf:
         cmd += ["-vf", vf]
     cmd += ["-q:v", str(_jpeg_quality(quality)), "-f", "image2", str(dest)]
@@ -279,8 +284,39 @@ def parse_frame_metrics(text: str, window_start: float = 0.0) -> list[FrameSampl
     return samples
 
 
+def detect_interlaced(src: Path, duration: float | None = None, *,
+                      ffmpeg: str = "ffmpeg", timeout: int = 60) -> bool:
+    """Detecta conteúdo entrelaçado real com `idet` (amostra curta do vídeo).
+
+    Retorna False em caso de falha ou dúvida; o chamador só aplica `yadif`
+    quando a detecção for positiva.
+    """
+    start = 0.0
+    if duration and duration > 2.0:
+        start = max(0.0, min(duration - 1.0, duration * 0.25))
+    cmd = [
+        ffmpeg, "-hide_banner", "-nostdin", "-nostats", "-loglevel", "info",
+        "-ss", f"{start:.3f}", "-t", f"{INTERLACE_SAMPLE_SECONDS:.1f}",
+        "-i", str(src), "-an", "-sn", "-dn", "-filter:v", "idet",
+        "-f", "null", "-",
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=timeout,
+                              **hidden_process_kwargs())
+    except (OSError, subprocess.SubprocessError):
+        return False
+    matches = _RE_IDET_MULTI.findall((proc.stderr or "") + "\n" + (proc.stdout or ""))
+    if not matches:
+        return False
+    tff, bff, progressive, undetermined = (int(v) for v in matches[-1])
+    interlaced = tff + bff
+    return interlaced > 0 and interlaced > progressive and interlaced >= undetermined
+
+
 def analyze_window(src: Path, center: float, duration: float, *, ffmpeg: str,
                    search_bounds: tuple[float, float] | None = None,
+                   deinterlace: bool = False,
                    timeout: int = 120) -> list[FrameSample]:
     """Analisa um trecho curto em volta de `center` em uma única passada.
 
@@ -296,7 +332,8 @@ def analyze_window(src: Path, center: float, duration: float, *, ffmpeg: str,
     if hi <= lo:
         return []
     vf = (
-        f"scale='min({ANALYSIS_MAX_WIDTH},iw)':-2,"
+        ("yadif," if deinterlace else "")
+        + f"scale='min({ANALYSIS_MAX_WIDTH},iw)':-2,"
         "blurdetect,signalstats,select='gte(scene,0)',metadata=print:file=-"
     )
     cmd = [
@@ -427,11 +464,17 @@ def generate_screenshots(
                 old.unlink(missing_ok=True)
 
     dur_cache: dict[Path, float | None] = {}
+    interlace_cache: dict[Path, bool] = {}
 
     def duration_of(path: Path) -> float | None:
         if path not in dur_cache:
             dur_cache[path] = probe_duration(path, ffprobe)
         return dur_cache[path]
+
+    def deinterlace_of(path: Path, duration: float | None) -> bool:
+        if path not in interlace_cache:
+            interlace_cache[path] = detect_interlaced(path, duration, ffmpeg=ffmpeg)
+        return interlace_cache[path]
 
     # posições None: uma por segmento, sorteadas dentro do intervalo pedido
     entries = list(base_plan)
@@ -468,10 +511,11 @@ def generate_screenshots(
         bounds: tuple[float, float] | None = None
         if not explicit_flags[shot_index - 1]:
             bounds = (max(0.0, lo * duration), min(max(0.0, duration - 0.1), hi * duration))
+        deinterlace = deinterlace_of(src, duration)
         result = _capture_one(src, target, base_time, duration, rng, ffmpeg=ffmpeg,
                               quality=quality, width=width, avoid_black=avoid_black,
                               black_threshold=black_threshold, max_attempts=max_attempts,
-                              search_bounds=bounds)
+                              search_bounds=bounds, deinterlace=deinterlace)
         results.append(result)
         if on_progress:
             state = "OK" if result.status == "ok" else "Erro"
@@ -483,7 +527,8 @@ def _capture_one(src: Path, target: Path, planned_time: float, duration: float,
                  rng: random.Random, *, ffmpeg: str, quality: int, width: int,
                  avoid_black: bool, black_threshold: float,
                  max_attempts: int,
-                 search_bounds: tuple[float, float] | None = None) -> ScreenshotResult:
+                 search_bounds: tuple[float, float] | None = None,
+                 deinterlace: bool = False) -> ScreenshotResult:
     tmp = target.with_name(target.stem + ".part.jpg")
     tmp.unlink(missing_ok=True)
     last_brightness: float | None = None
@@ -501,7 +546,7 @@ def _capture_one(src: Path, target: Path, planned_time: float, duration: float,
             )
             bounds = None
         samples = analyze_window(src, center, duration, ffmpeg=ffmpeg,
-                                 search_bounds=bounds)
+                                 search_bounds=bounds, deinterlace=deinterlace)
         chosen = choose_best_frame(samples, center, avoid_black=avoid_black,
                                    black_threshold=black_threshold) if samples else None
         if chosen is not None:
@@ -514,7 +559,8 @@ def _capture_one(src: Path, target: Path, planned_time: float, duration: float,
                 continue
         else:
             timestamp = center
-        ok, err = _extract_frame(src, timestamp, tmp, ffmpeg=ffmpeg, quality=quality, width=width)
+        ok, err = _extract_frame(src, timestamp, tmp, ffmpeg=ffmpeg, quality=quality,
+                                 width=width, deinterlace=deinterlace)
         if not ok:
             tmp.unlink(missing_ok=True)
             return ScreenshotResult(target, src, timestamp, "error", err)

@@ -31,7 +31,7 @@ from core.screenshot_generator import (
     stratified_positions,
 )
 from core.scanner import scan_folder
-from interface.widgets import ACCENT, BG, BG_CARD, FG, FG_MUTED, LogBox, RangeSlider
+from interface.widgets import ACCENT, BG, BG_CARD, FG, FG_MUTED, LogBox, RangeSlider, UiQueue
 from utils.helpers import VIDEO_EXTENSIONS
 
 try:
@@ -49,12 +49,14 @@ class ScreenshotsPage(ctk.CTkFrame):
         self.app = app
         self._cancel = threading.Event()
         self._worker: threading.Thread | None = None
+        self._ui = UiQueue(self)
         self._image_refs: list[ctk.CTkImage] = []
         self._results: list[ScreenshotResult] = []
         self._episodes: list[Path] = []
         self._movie_path: Path | None = None
         self._movie_duration: float | None = None
         self._gallery_slots: list[ctk.CTkButton] = []
+        self._slot_results: list[ScreenshotResult | None] = []
         self._plan_mode: str | None = None
         self._series_choices: list[ctk.StringVar] = []
         self._movie_times: list[ctk.StringVar] = []
@@ -671,7 +673,7 @@ class ScreenshotsPage(ctk.CTkFrame):
                   else name_prefix_for(series=title, season=season))
 
         def on_progress(done: int, total: int, message: str) -> None:
-            self.after(0, lambda: self._ui_progress(done, total, message))
+            self._ui.post(self._ui_progress, done, total, message)
 
         def work() -> list[ScreenshotResult]:
             return generate_screenshots(
@@ -720,9 +722,9 @@ class ScreenshotsPage(ctk.CTkFrame):
             try:
                 results = work()
             except Exception as exc:  # noqa: BLE001
-                self.after(0, lambda e=exc: self._ui_fatal(e))
+                self._ui.post(self._ui_fatal, exc)
                 return
-            self.after(0, lambda r=results: finish(r))
+            self._ui.post(finish, results)
 
         self._worker = threading.Thread(target=target, daemon=True)
         self._worker.start()
@@ -748,6 +750,7 @@ class ScreenshotsPage(ctk.CTkFrame):
         for btn in self._gallery_slots:
             btn.destroy()
         self._gallery_slots = []
+        self._slot_results = [None] * count
         self._image_refs.clear()
         for idx in range(count):
             btn = ctk.CTkButton(self.gallery, text=f"Imagem {idx + 1}", width=THUMB_SIZE[0],
@@ -758,6 +761,7 @@ class ScreenshotsPage(ctk.CTkFrame):
 
     def _clear_gallery(self) -> None:
         self._image_refs.clear()
+        self._slot_results = [None] * len(self._gallery_slots)
         for idx, btn in enumerate(self._gallery_slots):
             btn.configure(image=None, text=f"Imagem {idx + 1}")
 
@@ -767,6 +771,7 @@ class ScreenshotsPage(ctk.CTkFrame):
         self._clear_gallery()
         for idx, result in enumerate(results[:len(self._gallery_slots)]):
             btn = self._gallery_slots[idx]
+            self._slot_results[idx] = result
             if Image is not None and result.path.is_file():
                 try:
                     with Image.open(result.path) as img:
@@ -782,9 +787,12 @@ class ScreenshotsPage(ctk.CTkFrame):
                 btn.configure(text=result.path.name)
 
     def _open_image(self, idx: int) -> None:
-        if idx >= len(self._results):
+        if idx >= len(self._slot_results):
             return
-        path = self._results[idx].path
+        result = self._slot_results[idx]
+        if result is None:
+            return
+        path = result.path
         if not path.is_file():
             return
         try:

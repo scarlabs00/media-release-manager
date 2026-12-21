@@ -8,7 +8,7 @@ import customtkinter as ctk
 
 from config.settings import Settings
 from database.database import Database
-from interface.widgets import ACCENT, BG, BG_CARD, FG, FG_MUTED
+from interface.widgets import ACCENT, BG, BG_CARD, FG, FG_MUTED, UiQueue
 from utils.helpers import APP_TITLE, project_root
 from utils.logger import get_logger
 
@@ -37,6 +37,7 @@ class MSMApp(ctk.CTk):
         self._pages: dict[str, ctk.CTkFrame] = {}
         self._nav_buttons: dict[str, ctk.CTkButton] = {}
         self._active_page: str | None = None
+        self._ui = UiQueue(self)
 
         ctk.set_appearance_mode(self.settings.get("theme", "dark"))
         ctk.set_default_color_theme("blue")
@@ -165,9 +166,9 @@ class MSMApp(ctk.CTk):
             except Exception as exc:  # noqa: BLE001
                 log.exception("Erro em tarefa assíncrona")
                 if on_error:
-                    self.after(0, lambda e=exc: on_error(e))
+                    self._ui.post(on_error, exc)
                 return
-            self.after(0, lambda r=result: on_done(r))
+            self._ui.post(on_done, result)
         threading.Thread(target=target, daemon=True).start()
 
     def toast(self, message: str, level: str = "info") -> None:

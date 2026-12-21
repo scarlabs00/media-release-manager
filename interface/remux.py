@@ -9,7 +9,7 @@ import customtkinter as ctk
 
 from core.media_probe import ensure_tool
 from core.remuxer import RemuxResult, find_remux_candidates, remux_batch
-from interface.widgets import ACCENT, BG, BG_CARD, FG, FG_MUTED, DataTable, LogBox
+from interface.widgets import ACCENT, BG, BG_CARD, FG, FG_MUTED, DataTable, LogBox, UiQueue
 from utils.helpers import human_size
 
 
@@ -20,6 +20,7 @@ class RemuxPage(ctk.CTkFrame):
         self._files: list[Path] = []
         self._cancel = threading.Event()
         self._worker: threading.Thread | None = None
+        self._ui = UiQueue(self)
         self._status_by_file: dict[str, str] = {}
 
         self.grid_columnconfigure(0, weight=1)
@@ -208,15 +209,14 @@ class RemuxPage(ctk.CTkFrame):
         overwrite = bool(self.overwrite_var.get())
 
         def on_start(idx: int, total: int, src: Path) -> None:
-            self.after(0, lambda: self._ui_file_start(idx, total, src))
+            self._ui.post(self._ui_file_start, idx, total, src)
 
         def on_progress(idx: int, total: int, pct: float) -> None:
             overall = ((idx - 1) + pct / 100.0) / max(total, 1)
-            self.after(0, lambda v=overall, i=idx, t=total, p=pct:
-                       self._ui_progress(v, i, t, p))
+            self._ui.post(self._ui_progress, overall, idx, total, pct)
 
         def on_done(idx: int, total: int, result: RemuxResult) -> None:
-            self.after(0, lambda r=result: self._ui_file_done(r))
+            self._ui.post(self._ui_file_done, result)
 
         def work() -> list[RemuxResult]:
             return remux_batch(
@@ -257,9 +257,9 @@ class RemuxPage(ctk.CTkFrame):
             try:
                 results = work()
             except Exception as exc:  # noqa: BLE001
-                self.after(0, lambda e=exc: self._ui_fatal(e))
+                self._ui.post(self._ui_fatal, exc)
                 return
-            self.after(0, lambda r=results: finish(r))
+            self._ui.post(finish, results)
 
         self._worker = threading.Thread(target=target, daemon=True)
         self._worker.start()

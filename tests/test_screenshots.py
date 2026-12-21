@@ -17,6 +17,7 @@ from core.screenshot_generator import (  # noqa: E402
     allocate_shots,
     analyze_window,
     choose_best_frame,
+    detect_interlaced,
     ensure_outside_media,
     format_time_text,
     frame_brightness,
@@ -284,6 +285,22 @@ class TestGeneration(unittest.TestCase):
         self.assertGreaterEqual(len(samples), 2)
         self.assertTrue(all(s.blur is not None for s in samples))
         self.assertTrue(all(s.brightness is not None for s in samples))
+
+    def test_detect_interlaced_and_extract_deinterlaced(self):
+        progressive = make_video(self.base / "progressive.mp4", 2.0)
+        self.assertFalse(detect_interlaced(progressive, 2.0, ffmpeg="ffmpeg"))
+        interlaced = self.base / "interlaced.mp4"
+        subprocess.run([
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-i", str(progressive),
+            "-vf", "tinterlace=interleave_top,fieldorder=tff",
+            "-flags", "+ilme+ildct", "-c:v", "libx264", "-preset", "ultrafast",
+            "-pix_fmt", "yuv420p", str(interlaced),
+        ], check=True, capture_output=True)
+        self.assertTrue(detect_interlaced(interlaced, 2.0, ffmpeg="ffmpeg"))
+        out = self.shots / "interlaced"
+        results = generate_screenshots([interlaced], out, count=2, seed=3, name_prefix="I")
+        self.assertTrue(all(r.status == "ok" for r in results), [r.message for r in results])
 
     def test_avoids_black_frames(self):
         # vídeo com 1a metade preta e 2a metade colorida

@@ -7,6 +7,8 @@ from typing import Any, Sequence
 
 import customtkinter as ctk
 
+from interface.ui_queue import UiQueue  # noqa: F401 - reexportado para as páginas
+
 BG = "#1a1a1e"
 BG_CARD = "#232327"
 FG = "#e8e8ea"

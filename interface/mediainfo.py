@@ -9,7 +9,7 @@ import customtkinter as ctk
 
 from core.media_probe import ensure_tool
 from core.mediainfo import build_mediainfo_many, discover_media, find_mediainfo_cli
-from interface.widgets import ACCENT, BG, BG_CARD, FG, FG_MUTED, LogBox
+from interface.widgets import ACCENT, BG, BG_CARD, FG, FG_MUTED, LogBox, UiQueue
 from utils.helpers import VIDEO_EXTENSIONS
 
 ALL_EPISODES = "Todos os episódios"
@@ -20,6 +20,7 @@ class MediaInfoPage(ctk.CTkFrame):
         super().__init__(master, fg_color=BG, corner_radius=0)
         self.app = app
         self._worker: threading.Thread | None = None
+        self._ui = UiQueue(self)
         self._cancel = threading.Event()
         self._files: list[Path] = []
         self._text = ""
@@ -269,7 +270,7 @@ class MediaInfoPage(ctk.CTkFrame):
         self.log(f"MediaInfo: analisando {len(files)} arquivo(s)...")
 
         def on_progress(done: int, total: int, current: Path) -> None:
-            self.after(0, lambda d=done, t=total, c=current: self._ui_progress(d, t, c))
+            self._ui.post(self._ui_progress, done, total, current)
 
         def work() -> tuple[str, str]:
             cli = find_mediainfo_cli(mediainfo_exe)
@@ -309,9 +310,9 @@ class MediaInfoPage(ctk.CTkFrame):
             try:
                 text, note = work()
             except Exception as exc:  # noqa: BLE001
-                self.after(0, lambda e=exc: on_error(e))
+                self._ui.post(on_error, exc)
                 return
-            self.after(0, lambda t=text, n=note: done(t, n))
+            self._ui.post(done, text, note)
 
         self._worker = threading.Thread(target=target, daemon=True)
         self._worker.start()
