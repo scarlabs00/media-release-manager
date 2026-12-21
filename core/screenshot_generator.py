@@ -4,7 +4,9 @@ Regras:
 - Séries: 6 imagens por temporada, sorteadas entre episódios diferentes
   (se houver menos episódios que imagens, distribui entre eles).
 - Filmes: 6 imagens ao longo do filme.
-- Posições estratificadas dentro de cada vídeo (evita capturas próximas) e
+- Posições estratificadas dentro de cada vídeo (evita capturas próximas).
+- Em volta do horário escolhido, analisa uma janela curta de frames (nitidez,
+  brilho e corte de cena) e captura o frame mais nítido fora de transições;
   novas tentativas quando o frame é considerado tela preta.
 - A pasta de saída é validada: nunca pode ser a pasta da mídia nem estar
   dentro dela; nada é criado na pasta da série/filme.
@@ -28,7 +30,14 @@ log = get_logger("screenshots")
 
 SHOT_START = 0.10   # 10% inicial do vídeo
 SHOT_END = 0.90     # 90% (evita abertura/créditos finais)
+ANALYSIS_WINDOW = 0.75  # segundos para cada lado do horário sorteado
+ANALYSIS_MAX_WIDTH = 640  # largura usada só na análise (extração mantém a real)
+SCENE_CUT_THRESHOLD = 0.30  # score de cena acima disso = corte/transição
 _RE_YAVG = re.compile(r"signalstats\.YAVG=([\d.]+)")
+_RE_FRAME = re.compile(
+    r"^\s*frame:\s*\d+\s+pts:\s*-?\d+\s+pts_time:\s*(-?[\d.]+)")
+_RE_METRIC = re.compile(
+    r"^lavfi\.(blur|scene_score|signalstats\.YAVG)=(-?[\d.]+)")
 
 ProgressFn = Callable[[int, int, str], None]
 
@@ -41,6 +50,15 @@ class ScreenshotResult:
     status: str  # ok | error | cancelled
     message: str = ""
     brightness: float | None = None
+
+
+@dataclass
+class FrameSample:
+    """Métricas de um frame candidato (tempo absoluto em segundos)."""
+    time: float
+    blur: float | None = None
+    brightness: float | None = None
+    scene: float = 0.0
 
 
 # ------------------------------------------------------------ caminhos
@@ -217,6 +235,113 @@ def _extract_frame(src: Path, timestamp: float, dest: Path, *, ffmpeg: str,
     return True, ""
 
 
+def parse_frame_metrics(text: str, window_start: float = 0.0) -> list[FrameSample]:
+    """Interpreta a saída de `metadata=print` com blur, cena e YAVG por frame."""
+    samples: list[FrameSample] = []
+    current: FrameSample | None = None
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        frame_match = _RE_FRAME.match(line)
+        if frame_match:
+            if current is not None and (
+                current.blur is not None or current.brightness is not None
+            ):
+                samples.append(current)
+            try:
+                pts = float(frame_match.group(1))
+            except ValueError:
+                current = None
+                continue
+            current = FrameSample(time=max(0.0, window_start + pts))
+            continue
+        if current is None:
+            continue
+        metric = _RE_METRIC.match(line)
+        if not metric:
+            continue
+        key, raw = metric.group(1), metric.group(2)
+        try:
+            value = float(raw)
+        except ValueError:
+            continue
+        if key == "blur":
+            current.blur = value
+        elif key == "scene_score":
+            current.scene = value
+        elif key == "signalstats.YAVG":
+            current.brightness = value
+    if current is not None and (
+        current.blur is not None or current.brightness is not None
+    ):
+        samples.append(current)
+    return samples
+
+
+def analyze_window(src: Path, center: float, duration: float, *, ffmpeg: str,
+                   search_bounds: tuple[float, float] | None = None,
+                   timeout: int = 120) -> list[FrameSample]:
+    """Analisa um trecho curto em volta de `center` em uma única passada.
+
+    Mede nitidez (`blurdetect`), brilho (`signalstats`) e score de cena para
+    escolher o frame mais nítido fora de cortes/transições. Retorna lista vazia
+    se o FFmpeg falhar (o chamador cai na extração direta).
+    """
+    lo = max(0.0, center - ANALYSIS_WINDOW)
+    hi = min(max(0.0, duration - 0.1), center + ANALYSIS_WINDOW)
+    if search_bounds is not None:
+        lo = max(lo, search_bounds[0])
+        hi = min(hi, search_bounds[1])
+    if hi <= lo:
+        return []
+    vf = (
+        f"scale='min({ANALYSIS_MAX_WIDTH},iw)':-2,"
+        "blurdetect,signalstats,select='gte(scene,0)',metadata=print:file=-"
+    )
+    cmd = [
+        ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error",
+        "-ss", f"{lo:.3f}", "-t", f"{hi - lo:.3f}", "-i", str(src),
+        "-an", "-sn", "-dn", "-vf", vf, "-f", "null", "-",
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=timeout,
+                              **hidden_process_kwargs())
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if proc.returncode != 0:
+        return []
+    return parse_frame_metrics(proc.stdout or "", lo)
+
+
+def choose_best_frame(samples: Sequence[FrameSample], center: float, *,
+                      avoid_black: bool = True,
+                      black_threshold: float = 32.0,
+                      scene_threshold: float = SCENE_CUT_THRESHOLD
+                      ) -> FrameSample | None:
+    """Escolhe o frame mais nítido fora de cortes/respeitando o brilho mínimo."""
+    if not samples:
+        return None
+    candidates = [s for s in samples if s.scene < scene_threshold]
+    if not candidates:  # tudo parece corte/transição: usa a janela inteira
+        candidates = list(samples)
+    if avoid_black:
+        bright = [s for s in candidates
+                  if s.brightness is None or s.brightness >= black_threshold]
+        if bright:
+            candidates = bright
+    def score(sample: FrameSample) -> tuple[float, float, float]:
+        blur = sample.blur if sample.blur is not None else float("inf")
+        distance = abs(sample.time - center)
+        # Penaliza levemente o afastamento do horário pedido: só troca de
+        # frame quando a diferença de nitidez compensa sair do ponto sorteado.
+        distance_ratio = min(1.0, distance / max(ANALYSIS_WINDOW, 0.001))
+        weighted = blur * (1.0 + 0.5 * distance_ratio) if blur != float("inf") else blur
+        return (weighted, distance, -(sample.brightness or 0.0))
+    return min(candidates, key=score)
+
+
 def frame_brightness(image: Path, ffmpeg: str = "ffmpeg") -> float | None:
     """Luminância média (YAVG, 16-235). None se não for possível medir."""
     cmd = [ffmpeg, "-hide_banner", "-nostdin", "-i", str(image),
@@ -281,10 +406,12 @@ def generate_screenshots(
     rng = random.Random(seed)
     if shot_plan is not None:
         base_plan = [(Path(p), (float(t) if t is not None else None)) for p, t in shot_plan]
+        explicit_flags = [t is not None for _, t in base_plan]
     else:
         base_plan = []
         for src, n in allocate_shots(files, count, rng):
             base_plan.extend([(src, None)] * n)
+        explicit_flags = [False] * len(base_plan)
     total = len(base_plan)
     if total == 0:
         return results
@@ -338,9 +465,13 @@ def generate_screenshots(
                 on_progress(shot_index, total, "Cancelado")
             continue
 
+        bounds: tuple[float, float] | None = None
+        if not explicit_flags[shot_index - 1]:
+            bounds = (max(0.0, lo * duration), min(max(0.0, duration - 0.1), hi * duration))
         result = _capture_one(src, target, base_time, duration, rng, ffmpeg=ffmpeg,
                               quality=quality, width=width, avoid_black=avoid_black,
-                              black_threshold=black_threshold, max_attempts=max_attempts)
+                              black_threshold=black_threshold, max_attempts=max_attempts,
+                              search_bounds=bounds)
         results.append(result)
         if on_progress:
             state = "OK" if result.status == "ok" else "Erro"
@@ -351,7 +482,8 @@ def generate_screenshots(
 def _capture_one(src: Path, target: Path, planned_time: float, duration: float,
                  rng: random.Random, *, ffmpeg: str, quality: int, width: int,
                  avoid_black: bool, black_threshold: float,
-                 max_attempts: int) -> ScreenshotResult:
+                 max_attempts: int,
+                 search_bounds: tuple[float, float] | None = None) -> ScreenshotResult:
     tmp = target.with_name(target.stem + ".part.jpg")
     tmp.unlink(missing_ok=True)
     last_brightness: float | None = None
@@ -359,16 +491,38 @@ def _capture_one(src: Path, target: Path, planned_time: float, duration: float,
 
     attempts = max(1, max_attempts) if avoid_black else 1
     for attempt in range(attempts):
-        timestamp = planned_time if attempt == 0 else rng.uniform(
-            max(0.0, planned_time - duration * 0.08),
-            min(duration - 0.1, planned_time + duration * 0.08),
-        )
+        if attempt == 0:
+            center = planned_time
+            bounds = search_bounds
+        else:
+            center = rng.uniform(
+                max(0.0, planned_time - duration * 0.08),
+                min(duration - 0.1, planned_time + duration * 0.08),
+            )
+            bounds = None
+        samples = analyze_window(src, center, duration, ffmpeg=ffmpeg,
+                                 search_bounds=bounds)
+        chosen = choose_best_frame(samples, center, avoid_black=avoid_black,
+                                   black_threshold=black_threshold) if samples else None
+        if chosen is not None:
+            timestamp = chosen.time
+            if (avoid_black and chosen.brightness is not None
+                    and chosen.brightness < black_threshold
+                    and attempt < attempts - 1):
+                log.debug("Frame escuro (YAVG=%.1f) em %s @ %.2fs; tentando outra posição",
+                          chosen.brightness, src.name, timestamp)
+                continue
+        else:
+            timestamp = center
         ok, err = _extract_frame(src, timestamp, tmp, ffmpeg=ffmpeg, quality=quality, width=width)
         if not ok:
             tmp.unlink(missing_ok=True)
             return ScreenshotResult(target, src, timestamp, "error", err)
         last_time = timestamp
-        last_brightness = frame_brightness(tmp, ffmpeg) if avoid_black else None
+        if chosen is not None:
+            last_brightness = chosen.brightness
+        else:
+            last_brightness = frame_brightness(tmp, ffmpeg) if avoid_black else None
         if not avoid_black or last_brightness is None or last_brightness >= black_threshold:
             break
         if attempt == attempts - 1:

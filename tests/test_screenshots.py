@@ -13,10 +13,14 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from core.screenshot_generator import (  # noqa: E402
+    FrameSample,
     allocate_shots,
+    analyze_window,
+    choose_best_frame,
     ensure_outside_media,
     format_time_text,
     frame_brightness,
+    parse_frame_metrics,
     generate_for_movie,
     generate_for_season,
     generate_screenshots,
@@ -75,6 +79,44 @@ class TestSelection(unittest.TestCase):
         few = plan_shot_episodes(files[:2], 5, random.Random(1))
         self.assertEqual(len(few), 5)
         self.assertEqual(set(few), set(files[:2]))
+
+    def test_parse_frame_metrics(self):
+        text = """frame:0    pts:0       pts_time:0
+lavfi.blur=4.5
+lavfi.signalstats.YAVG=120.5
+lavfi.scene_score=0.000000
+frame:1    pts:1       pts_time:0.2
+lavfi.blur=2.0
+lavfi.signalstats.YAVG=80.0
+lavfi.scene_score=0.500000
+"""
+        samples = parse_frame_metrics(text, window_start=1.0)
+        self.assertEqual(len(samples), 2)
+        self.assertAlmostEqual(samples[0].time, 1.0)
+        self.assertAlmostEqual(samples[0].blur, 4.5)
+        self.assertAlmostEqual(samples[0].brightness, 120.5)
+        self.assertAlmostEqual(samples[1].time, 1.2)
+        self.assertAlmostEqual(samples[1].scene, 0.5)
+
+    def test_choose_best_frame_prefers_sharp_bright_without_scene_cut(self):
+        samples = [
+            FrameSample(time=9.5, blur=1.0, brightness=120.0, scene=0.8),  # corte
+            FrameSample(time=9.8, blur=1.0, brightness=5.0, scene=0.0),    # escuro
+            FrameSample(time=10.0, blur=6.0, brightness=120.0, scene=0.0),
+            FrameSample(time=10.6, blur=2.0, brightness=120.0, scene=0.0),
+        ]
+        best = choose_best_frame(samples, 10.0, avoid_black=True, black_threshold=32.0)
+        self.assertIsNotNone(best)
+        self.assertAlmostEqual(best.time, 10.6)
+
+    def test_choose_best_frame_keeps_near_when_blur_is_similar(self):
+        samples = [
+            FrameSample(time=9.3, blur=4.0, brightness=120.0, scene=0.0),
+            FrameSample(time=10.0, blur=4.2, brightness=120.0, scene=0.0),
+            FrameSample(time=10.7, blur=4.1, brightness=120.0, scene=0.0),
+        ]
+        best = choose_best_frame(samples, 10.0)
+        self.assertAlmostEqual(best.time, 10.0)
 
     def test_time_text_roundtrip_and_validation(self):
         self.assertEqual(format_time_text(0), "00:00")
@@ -150,10 +192,12 @@ class TestGeneration(unittest.TestCase):
         files = sorted(out_dir.glob("*.jpg"))
         self.assertEqual([f.name for f in files], [f"Serie.S01-{i:02d}.jpg" for i in range(1, 7)])
 
-        # distribuídos entre episódios diferentes e com posições distintas
+        # distribuídos entre episódios diferentes e dentro do intervalo 10%–90%
         sources = {r.source for r in results}
         self.assertEqual(len(sources), 6)
-        self.assertEqual(len({round(r.timestamp, 3) for r in results}), 6)
+        for r in results:
+            self.assertGreaterEqual(r.timestamp, 1.5 * 0.10 - 0.01)
+            self.assertLessEqual(r.timestamp, 1.5 * 0.90 + 0.01)
 
         # nada foi criado dentro da pasta da série
         self.assertEqual({p.name for p in self.media.iterdir()}, before)
@@ -234,6 +278,13 @@ class TestGeneration(unittest.TestCase):
                 capture_output=True, text=True).stdout.strip().split(",")
             self.assertEqual((int(dims[0]), int(dims[1])), (160, 120))
 
+    def test_analyze_window_returns_metrics(self):
+        movie = make_video(self.base / "metrics.mkv", 2.0)
+        samples = analyze_window(movie, 1.0, 2.0, ffmpeg="ffmpeg")
+        self.assertGreaterEqual(len(samples), 2)
+        self.assertTrue(all(s.blur is not None for s in samples))
+        self.assertTrue(all(s.brightness is not None for s in samples))
+
     def test_avoids_black_frames(self):
         # vídeo com 1a metade preta e 2a metade colorida
         mixed = self.base / "mixed.mkv"
@@ -272,7 +323,7 @@ class TestGeneration(unittest.TestCase):
         self.assertEqual(len(results), 2)
         self.assertTrue(all(r.status == "ok" for r in results), [r.message for r in results])
         self.assertEqual(results[0].source, episodes[1])
-        self.assertAlmostEqual(results[0].timestamp, 1.0)
+        self.assertLessEqual(abs(results[0].timestamp - 1.0), 1.0)
         self.assertEqual(results[1].source, episodes[0])
         self.assertGreaterEqual(results[1].timestamp, 4.0 * 0.25 - 0.05)
         self.assertLessEqual(results[1].timestamp, 4.0 * 0.75 + 0.05)
